@@ -46,16 +46,16 @@ def apply_background(bg_base64=None, bg_url=None, opacity=0.78):
         </style>
         """, unsafe_allow_html=True)
 
-# --- CSS CHO THANH TIẾN ĐỘ & TIÊU ĐỀ ---
+# --- CSS TÙY CHỈNH ---
 st.markdown("""
 <style>
     .modern-bar-bg {
         background-color: #262730;
         border-radius: 999px;
-        height: 15px;
+        height: 14px;
         width: 100%;
         overflow: hidden;
-        margin: 6px 0 12px 0;
+        margin: 4px 0 8px 0;
     }
     .modern-bar-fill {
         height: 100%;
@@ -64,10 +64,10 @@ st.markdown("""
     }
     .pct-badge {
         font-weight: 700;
-        font-size: 0.95rem;
+        font-size: 0.9rem;
     }
     .goal-banner {
-        background: rgba(30, 41, 59, 0.85);
+        background: rgba(30, 41, 59, 0.88);
         border-left: 6px solid #38bdf8;
         border-radius: 10px;
         padding: 16px 20px;
@@ -79,33 +79,84 @@ st.markdown("""
         color: #f8fafc;
         line-height: 1.45;
     }
+    .week-row-header {
+        font-weight: 700;
+        font-size: 0.88rem;
+        color: #94a3b8;
+        text-transform: uppercase;
+        border-bottom: 1px solid #334155;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+    }
+    .status-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-align: center;
+        white-space: normal;
+    }
+    .status-bad { background: rgba(220, 38, 38, 0.25); color: #fca5a5; border: 1px solid #dc2626; }
+    .status-ok { background: rgba(202, 138, 4, 0.25); color: #fde047; border: 1px solid #eab308; }
+    .status-good { background: rgba(22, 163, 74, 0.25); color: #86efac; border: 1px solid #22c55e; }
+    .rest-row-box {
+        background: rgba(148, 163, 184, 0.14);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+    }
+    .normal-row-box {
+        background: rgba(30, 41, 59, 0.45);
+        border: 1px solid rgba(51, 65, 85, 0.6);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+    }
+    .wrapped-text {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        font-size: 0.9rem;
+        line-height: 1.4;
+    }
 </style>
 """, unsafe_allow_html=True)
 
-def render_modern_bar(label, pct):
-    """0-50%: Đỏ | 50-89%: Vàng | 90-100%: Xanh lá."""
+def get_bar_color(pct):
+    """0-50%: Đỏ | 51-89%: Vàng | 90-100%: Xanh lá."""
     if pct >= 90:
-        color = "linear-gradient(90deg, #16a34a, #4ade80)"
+        return "linear-gradient(90deg, #16a34a, #4ade80)"
     elif pct > 50:
-        color = "linear-gradient(90deg, #ca8a04, #facc15)"
+        return "linear-gradient(90deg, #ca8a04, #facc15)"
     else:
-        color = "linear-gradient(90deg, #dc2626, #f87171)"
+        return "linear-gradient(90deg, #dc2626, #f87171)"
+
+def render_modern_bar(label, pct, compact=False):
+    color = get_bar_color(pct)
+    height = "11px" if compact else "14px"
+    label_html = f'<span style="font-size:0.88rem; color:#e0e0e0;">{label}</span>' if label else ""
     st.markdown(f"""
         <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:0.92rem; color:#e0e0e0;">{label}</span>
+            {label_html}
             <span class="pct-badge" style="color:#ffffff;">{pct}%</span>
         </div>
-        <div class="modern-bar-bg">
+        <div class="modern-bar-bg" style="height:{height};">
             <div class="modern-bar-fill" style="width:{min(max(pct, 0), 100)}%; background:{color};"></div>
         </div>
     """, unsafe_allow_html=True)
 
+def get_week_status_badge(pct):
+    """0-50%: Chưa hoàn thành | 51-80%: Tạm ổn | >80-100%: Hoàn thành xuất sắc."""
+    if pct > 80:
+        return '<span class="status-badge status-good">Hoàn thành xuất sắc</span>'
+    elif pct > 50:
+        return '<span class="status-badge status-ok">Tạm ổn</span>'
+    else:
+        return '<span class="status-badge status-bad">Chưa hoàn thành</span>'
+
 # --- HÀM TÍNH TOÁN TRỌNG SỐ & GIỜ ---
 def calc_day_efficiency(day):
-    """
-    Rất ưu tiên = 4, Ưu tiên vừa = 2, Có thể làm = 1.
-    Tổng trọng số của tất cả task luôn chuẩn hóa về 100%.
-    """
     items = day.get("task_items", [])
     if not items:
         return 0
@@ -119,7 +170,6 @@ def calc_day_efficiency(day):
     return round((done_w / total_w) * 100)
 
 def calc_day_hours_by_tag(day):
-    """Thống kê giờ của từng tag trong ngày; Giấc ngủ & Sinh hoạt khác = 24 - tổng các tag còn lại."""
     totals = {t: 0.0 for t in TAG_OPTIONS}
     for it in day.get("task_items", []):
         tag = it.get("tag", "Công việc chính")
@@ -131,16 +181,9 @@ def calc_day_hours_by_tag(day):
     return totals
 
 def calc_day_total_work_hours(day):
-    """Tổng giờ làm của ngày = cộng dồn giờ từ tất cả các task."""
     return round(sum(float(it.get("hours", 0.0)) for it in day.get("task_items", [])), 2)
 
 def calc_week_efficiency(days):
-    """
-    - Ngày nghỉ: không tính vào % tuần.
-    - Ngày linh hoạt: trọng số 0.5 (1/2 ngày thường).
-    - Ngày làm việc: trọng số 1.0.
-    Tổng % tuần luôn chuẩn hóa về 100%.
-    """
     total_w = 0.0
     weighted_sum = 0.0
     for d in days:
@@ -153,6 +196,16 @@ def calc_week_efficiency(days):
     if total_w == 0:
         return 100
     return round(weighted_sum / total_w)
+
+def calc_week_tag_stats(days):
+    totals = {t: 0.0 for t in TAG_OPTIONS}
+    for d in days:
+        d_tags = calc_day_hours_by_tag(d)
+        for t in TAG_OPTIONS:
+            totals[t] += d_tags[t]
+    grand_total = sum(totals.values()) or 1.0
+    pcts = {t: round((totals[t] / grand_total) * 100, 1) for t in TAG_OPTIONS}
+    return totals, pcts
 
 # --- DỮ LIỆU MẶC ĐỊNH ---
 DEFAULT_MONTHS = {
@@ -201,6 +254,7 @@ DEFAULT_DATA = {
                 "high_priority": "Setup rig quen + gom ref vốn biểu cảm animation & appealing pose.",
                 "med_priority": "Ghi 3 Entertainment idea nhanh, dọn workspace Maya.",
                 "low_priority": "Chạy nhẹ / đi bộ + dắt cún, luyện hơi thả lỏng.",
+                "comment": "",
                 "task_items": [
                     make_task("Setup rig & gom ref biểu cảm", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.0),
                     make_task("Ghi 3 Entertainment idea nhanh", "Ưu tiên vừa", "Cải thiện kĩ năng, hiểu biết", 0.5),
@@ -214,6 +268,7 @@ DEFAULT_DATA = {
                 "high_priority": "Appealing pose (chép 3 pose: big shapes, line of action, silhouette) + Công việc chính.",
                 "med_priority": "Nhảy (45p: 1 tổ hợp weight shift) + Luyện hơi & cầu nối chest-mix.",
                 "low_priority": "Ghi chú 1 Entertainment idea ngắn trước khi ngủ.",
+                "comment": "",
                 "task_items": [
                     make_task("Chép 3 Appealing pose trên Maya", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính (ca sáng & chiều)", "Rất ưu tiên", "Công việc chính", 6.5),
@@ -228,6 +283,7 @@ DEFAULT_DATA = {
                 "high_priority": "Cải thiện vốn biểu cảm animation (mổ xẻ file animator khác: head tilt, tay, mắt) + Công việc chính.",
                 "med_priority": "Chạy bộ 5km + Hát 1-2 đoạn điệp khúc ngắn (giữ twang).",
                 "low_priority": "Claude (30p): Bóc checklist note / tối ưu script Maya.",
+                "comment": "",
                 "task_items": [
                     make_task("Mổ xẻ file animator khác (mặt & tay)", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính", "Rất ưu tiên", "Công việc chính", 6.5),
@@ -242,6 +298,7 @@ DEFAULT_DATA = {
                 "high_priority": "Cải thiện vốn biểu cảm animation (4 biểu cảm bất đối xứng trên Maya) + Công việc chính.",
                 "med_priority": "Nhảy (45p: làm mượt tổ hợp T2) + Luyện mixbelt nốt cao.",
                 "low_priority": "Lưu ảnh 4 biểu cảm vào thư viện ref riêng.",
+                "comment": "",
                 "task_items": [
                     make_task("Làm 4 biểu cảm bất đối xứng trên Maya", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính", "Rất ưu tiên", "Công việc chính", 6.5),
@@ -256,6 +313,7 @@ DEFAULT_DATA = {
                 "high_priority": "Appealing pose (C-curve, S-curve) + Công việc chính rút gọn.",
                 "med_priority": "Đi bộ thư giãn sớm.",
                 "low_priority": "Hát vui vẻ / nghỉ sớm đón Noel.",
+                "comment": "",
                 "task_items": [
                     make_task("Appealing pose (C-curve, S-curve)", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính rút gọn", "Rất ưu tiên", "Công việc chính", 5.5),
@@ -269,6 +327,7 @@ DEFAULT_DATA = {
                 "high_priority": "NGHỈ NOEL TRỌN VẸN.",
                 "med_priority": "Dắt cún dạo / nạp năng lượng.",
                 "low_priority": "Nghỉ giọng (uống nước ấm).",
+                "comment": "",
                 "task_items": [
                     make_task("Nghỉ ngơi trọn vẹn dịp Noel", "Rất ưu tiên", "Giấc ngủ & Sinh hoạt khác", 0.0)
                 ],
@@ -279,6 +338,7 @@ DEFAULT_DATA = {
                 "high_priority": "Mổ xẻ file animator khác (Graph Editor & timing offset mặt/mắt) + Công việc chính.",
                 "med_priority": "Nhảy (45p: quay clip kiểm tra groove) + Ôn hơi & hát trọn 1 bài.",
                 "low_priority": "Phác thảo 2 Entertainment idea cho tuần sau.",
+                "comment": "",
                 "task_items": [
                     make_task("Mổ xẻ Graph Editor file animator khác", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính", "Rất ưu tiên", "Công việc chính", 6.0),
@@ -295,6 +355,7 @@ DEFAULT_DATA = {
                 "high_priority": "Chọn clip 3-4s giàu Entertainment idea cho tuần chốt năm.",
                 "med_priority": "Đi bộ thư giãn + luyện nhẹ độ chắc của hơi.",
                 "low_priority": "Sắp xếp lại thư mục ref biểu cảm.",
+                "comment": "",
                 "task_items": [
                     make_task("Chọn clip 3-4s giàu Entertainment idea", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.0),
                     make_task("Đi bộ thư giãn", "Ưu tiên vừa", "Thể thao", 0.5),
@@ -308,6 +369,7 @@ DEFAULT_DATA = {
                 "high_priority": "Appealing pose (key pose cho blocking 3s, Rhythm & Straight vs Curve) + Công việc chính.",
                 "med_priority": "Nhảy (45p: nâng tốc độ / tổ hợp mới) + Luyện mixbelt cao.",
                 "low_priority": "Áp dụng A/B pose khi nhận note khó.",
+                "comment": "",
                 "task_items": [
                     make_task("Key pose blocking 3s (Appealing pose)", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính", "Rất ưu tiên", "Công việc chính", 6.5),
@@ -322,6 +384,7 @@ DEFAULT_DATA = {
                 "high_priority": "Cải thiện vốn biểu cảm & gesture nhanh + thêm breakdown blocking 3s + Công việc chính.",
                 "med_priority": "Chạy bộ 5km + Hát ghép nhạc nền, thu âm nghe lại.",
                 "low_priority": "Claude (30p): Brainstorm Entertainment idea & prompt design.",
+                "comment": "",
                 "task_items": [
                     make_task("Breakdown blocking 3s + gesture", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính", "Rất ưu tiên", "Công việc chính", 6.5),
@@ -336,6 +399,7 @@ DEFAULT_DATA = {
                 "high_priority": "Đẩy facial bất đối xứng + Appealing pose & Entertainment idea vào blocking 3s + Công việc chính.",
                 "med_priority": "Nhảy (45p: clean pose) + Sửa câu hụt hơi/chênh nốt từ T3.",
                 "low_priority": "Claude (20p): Tổng hợp checklist năm mới.",
+                "comment": "",
                 "task_items": [
                     make_task("Facial bất đối xứng cho blocking 3s", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.5),
                     make_task("Công việc chính", "Rất ưu tiên", "Công việc chính", 6.5),
@@ -350,6 +414,7 @@ DEFAULT_DATA = {
                 "high_priority": "Playblast chốt tháng (so sánh với pose ngày 21/12) + hoàn tất việc cuối năm.",
                 "med_priority": "Nghỉ lễ từ chiều.",
                 "low_priority": "Thư giãn, đón Giao thừa.",
+                "comment": "",
                 "task_items": [
                     make_task("Playblast chốt tháng 12", "Rất ưu tiên", "Cải thiện kĩ năng, hiểu biết", 1.0),
                     make_task("Hoàn tất công việc cuối năm", "Rất ưu tiên", "Công việc chính", 4.5),
@@ -376,6 +441,7 @@ def load_data():
                 d.setdefault("high_priority", "")
                 d.setdefault("med_priority", "")
                 d.setdefault("low_priority", "")
+                d.setdefault("comment", "")
                 if "task_items" not in d:
                     d["task_items"] = [
                         make_task("Hoàn thành đầu việc chính", "Rất ưu tiên", "Công việc chính", float(d.get("work_hours", 6.5))),
@@ -400,7 +466,7 @@ if "selected_day_idx" not in st.session_state:
 
 data = st.session_state.data
 
-# --- SIDEBAR: ĐIỀU KHIỂN & ẢNH NỀN ---
+# --- SIDEBAR ---
 with st.sidebar:
     st.title("⚙️ Điều khiển")
     show_goal = st.toggle("Hiện mục tiêu tháng", value=True)
@@ -446,7 +512,6 @@ if os.path.exists(BG_FILE):
 elif data.get("bg_url"):
     apply_background(bg_url=data.get("bg_url"), opacity=data.get("bg_opacity", 0.78))
 
-# --- BANNER MỤC TIÊU THÁNG (TO, IN HOA, IN ĐẬM) ---
 if show_goal and st.session_state.view != "year":
     st.markdown(f'<div class="goal-banner">🎯 MỤC TIÊU THÁNG: {data["monthly_goal"].upper()}</div>', unsafe_allow_html=True)
 
@@ -517,11 +582,11 @@ if st.session_state.view == "year":
                         st.rerun()
 
 # ==========================================
-# 1. GIAO DIỆN THÁNG
+# 1. GIAO DIỆN THÁNG 12 (SO SÁNH TUẦN, STATUS, 4 TIÊU CHÍ GIỜ & %, COMMENT)
 # ==========================================
 elif st.session_state.view == "month":
     st.button("⬅️ Quay lại Bảng Năm 2026", on_click=lambda: setattr(st.session_state, "view", "year"))
-    st.title("📅 Lịch trình Tháng 12/2026 (20/12 – 31/12)")
+    st.title("📅 Bảng Tháng 12/2026 (20/12 – 31/12)")
 
     with st.expander("✏️ Cập nhật mục tiêu tháng"):
         new_goal = st.text_area("Mục tiêu tháng:", value=data["monthly_goal"])
@@ -531,34 +596,49 @@ elif st.session_state.view == "month":
             st.success("Đã lưu!")
             st.rerun()
 
-    month_rows = []
+    # Header bảng tháng
+    h_cols = st.columns([1.8, 1.3, 1.2, 1.2, 1.2, 1.0, 1.3, 1.8])
+    headers = [
+        "Tuần", "Hiệu quả TB", "Trạng thái",
+        "Kĩ năng & Hiểu biết", "Công việc chính", "Thể thao",
+        "Giấc ngủ & Sinh hoạt", "Comment tuần"
+    ]
+    for c, h in zip(h_cols, headers):
+        c.markdown(f'<div class="week-row-header">{h}</div>', unsafe_allow_html=True)
+
     for w_name, days in data["weeks"].items():
-        total_work = sum(calc_day_total_work_hours(d) for d in days)
-        avg_eff = calc_week_efficiency(days)
-        row = {"Tuần": w_name, "Số ngày": len(days), "Hiệu quả TB": avg_eff}
-        if show_work_hours:
-            row["Tổng giờ các task"] = f"{total_work:.1f}h"
-        month_rows.append(row)
+        w_eff = calc_week_efficiency(days)
+        w_totals, w_pcts = calc_week_tag_stats(days)
+        w_sum = data["week_summaries"].setdefault(w_name, {"overview": "", "achieved": "", "comment": ""})
 
-    st.dataframe(
-        pd.DataFrame(month_rows),
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Hiệu quả TB": st.column_config.ProgressColumn("Hiệu quả TB", format="%d%%", min_value=0, max_value=100)
-        }
-    )
+        with st.container():
+            st.markdown('<div class="normal-row-box">', unsafe_allow_html=True)
+            cols = st.columns([1.8, 1.3, 1.2, 1.2, 1.2, 1.0, 1.3, 1.8])
 
-    st.subheader("Chọn một tuần để xem chi tiết:")
-    cols = st.columns(len(data["weeks"]))
-    for idx, w_name in enumerate(data["weeks"].keys()):
-        if cols[idx].button(f"👉 Mở {w_name}", use_container_width=True):
-            st.session_state.selected_week = w_name
-            st.session_state.view = "week"
-            st.rerun()
+            if cols[0].button(f"👉 {w_name}", key=f"m_open_{w_name}", use_container_width=True):
+                st.session_state.selected_week = w_name
+                st.session_state.view = "week"
+                st.rerun()
+
+            with cols[1]:
+                render_modern_bar("", w_eff, compact=True)
+
+            cols[2].markdown(get_week_status_badge(w_eff), unsafe_allow_html=True)
+
+            cols[3].markdown(f"<div class='wrapped-text'><b>{w_totals['Cải thiện kĩ năng, hiểu biết']:.1f}h</b><br>({w_pcts['Cải thiện kĩ năng, hiểu biết']}%)</div>", unsafe_allow_html=True)
+            cols[4].markdown(f"<div class='wrapped-text'><b>{w_totals['Công việc chính']:.1f}h</b><br>({w_pcts['Công việc chính']}%)</div>", unsafe_allow_html=True)
+            cols[5].markdown(f"<div class='wrapped-text'><b>{w_totals['Thể thao']:.1f}h</b><br>({w_pcts['Thể thao']}%)</div>", unsafe_allow_html=True)
+            cols[6].markdown(f"<div class='wrapped-text'><b>{w_totals['Giấc ngủ & Sinh hoạt khác']:.1f}h</b><br>({w_pcts['Giấc ngủ & Sinh hoạt khác']}%)</div>", unsafe_allow_html=True)
+
+            new_w_cmt = cols[7].text_area("Comment", value=w_sum.get("comment", ""), key=f"m_cmt_{w_name}", height=68, label_visibility="collapsed", placeholder="Ghi chú tuần...")
+            if new_w_cmt != w_sum.get("comment", ""):
+                w_sum["comment"] = new_w_cmt
+                save_data(data)
+
+            st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 2. GIAO DIỆN TUẦN
+# 2. GIAO DIỆN TUẦN (NÚT NGÀY, THANH BAR MÀU, TÔ XÁM NGÀY NGHỈ, TỰ XUỐNG DÒNG, COMMENT)
 # ==========================================
 elif st.session_state.view == "week":
     w_name = st.session_state.selected_week
@@ -568,22 +648,14 @@ elif st.session_state.view == "week":
     st.button("⬅️ Quay lại Bảng Tháng", on_click=lambda: setattr(st.session_state, "view", "month"))
     st.title(f"📆 {w_name}")
 
-    # --- BIỂU ĐỒ TRÒN PHÂN BỔ GIỜ CẢ TUẦN THEO 4 TAG ---
-    week_tag_totals = {t: 0.0 for t in TAG_OPTIONS}
-    for d in days:
-        d_tags = calc_day_hours_by_tag(d)
-        for t in TAG_OPTIONS:
-            week_tag_totals[t] += d_tags[t]
-
+    # Biểu đồ tròn phân bổ giờ cả tuần theo 4 tag
+    w_totals, _ = calc_week_tag_stats(days)
     week_eff = calc_week_efficiency(days)
     total_week_task_hours = round(sum(calc_day_total_work_hours(d) for d in days), 1)
 
     col_pie, col_stat = st.columns([1.3, 1])
     with col_pie:
-        pie_df = pd.DataFrame([
-            {"Tiêu chí": k, "Số giờ": round(v, 2)}
-            for k, v in week_tag_totals.items()
-        ])
+        pie_df = pd.DataFrame([{"Tiêu chí": k, "Số giờ": round(v, 2)} for k, v in w_totals.items()])
         fig_pie = px.pie(
             pie_df, values="Số giờ", names="Tiêu chí", hole=0.45,
             color="Tiêu chí",
@@ -593,15 +665,16 @@ elif st.session_state.view == "week":
                 "Thể thao": "#22c55e",
                 "Giấc ngủ & Sinh hoạt khác": "#6366f1"
             },
-            title=f"Phân bổ thời gian cả tuần (giờ)"
+            title="Phân bổ thời gian cả tuần (giờ)"
         )
         fig_pie.update_layout(height=280, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
         st.plotly_chart(fig_pie, use_container_width=True)
 
     with col_stat:
         st.markdown("#### Tổng quan tiến độ")
-        render_modern_bar(f"Hiệu quả {w_name} (tính theo loại ngày)", week_eff)
-        st.caption("• **Ngày làm việc:** trọng số 1.0  |  **Ngày linh hoạt:** trọng số 0.5  |  **Ngày nghỉ:** không tính vào % tuần.")
+        render_modern_bar(f"Hiệu quả {w_name}", week_eff)
+        st.markdown(get_week_status_badge(week_eff), unsafe_allow_html=True)
+        st.caption("• **Ngày làm việc:** trọng số 1.0 | **Ngày linh hoạt:** trọng số 0.5 | **Ngày nghỉ:** không tính vào % tuần.")
         if show_work_hours:
             st.metric("Tổng giờ từ tất cả task trong tuần", f"{total_week_task_hours} tiếng")
 
@@ -612,7 +685,6 @@ elif st.session_state.view == "week":
         with c2:
             new_achieved = st.text_area("🏆 Đạt được gì:", value=w_sum["achieved"], height=90, key=f"ach_{w_name}")
         new_comment = st.text_area("💬 Comment / Ghi chú thêm:", value=w_sum["comment"], height=70, key=f"cmt_{w_name}")
-
         if st.button("💾 Lưu tổng quan & comment tuần"):
             w_sum["overview"] = new_overview
             w_sum["achieved"] = new_achieved
@@ -621,56 +693,66 @@ elif st.session_state.view == "week":
             st.success("Đã lưu tổng quan tuần!")
             st.rerun()
 
-    # --- BẢNG TUẦN (ĐÃ BỎ CỘT GIỜ LÀM VIỆC, THAY GIỜ NGỦ BẰNG LOẠI NGÀY) ---
-    st.subheader("✏️ Bảng Tuần (Chỉnh sửa trực tiếp rồi bấm Lưu)")
-    week_rows = []
-    for d in days:
-        week_rows.append({
-            "Ngày": f"{d['day']} {d['date']}",
-            "Loại ngày": d.get("day_type", "Ngày làm việc"),
-            "Rất ưu tiên": d.get("high_priority", ""),
-            "Ưu tiên vừa": d.get("med_priority", ""),
-            "Có thể làm": d.get("low_priority", ""),
-            "Hiệu quả": calc_day_efficiency(d)
-        })
+    # --- BẢNG TUẦN TÙY CHỈNH ---
+    st.subheader("✏️ Bảng Tuần (Bấm trực tiếp vào nút Ngày để mở chi tiết, chữ dài tự xuống dòng)")
 
-    edited_df = st.data_editor(
-        pd.DataFrame(week_rows),
-        use_container_width=True,
-        hide_index=True,
-        disabled=["Ngày", "Hiệu quả"],
-        column_config={
-            "Loại ngày": st.column_config.SelectboxColumn(
-                "Loại ngày",
-                options=DAY_TYPE_OPTIONS,
-                required=True
-            ),
-            "Hiệu quả": st.column_config.ProgressColumn("Hiệu quả", format="%d%%", min_value=0, max_value=100)
-        },
-        key=f"editor_{w_name}"
-    )
+    w_headers = st.columns([1.0, 1.3, 1.9, 1.6, 1.5, 1.6, 1.2])
+    for c, h in zip(w_headers, ["Ngày", "Loại ngày", "Rất ưu tiên", "Ưu tiên vừa", "Có thể làm", "Comments", "Hiệu quả"]):
+        c.markdown(f'<div class="week-row-header">{h}</div>', unsafe_allow_html=True)
 
-    if st.button("💾 Lưu chỉnh sửa bảng tuần", type="primary"):
-        for idx, row in edited_df.iterrows():
-            days[idx]["day_type"] = str(row["Loại ngày"])
-            days[idx]["high_priority"] = str(row["Rất ưu tiên"])
-            days[idx]["med_priority"] = str(row["Ưu tiên vừa"])
-            days[idx]["low_priority"] = str(row["Có thể làm"])
-        save_data(data)
-        st.success("Đã lưu toàn bộ chỉnh sửa bảng tuần!")
-        st.rerun()
-
-    st.subheader("Chọn ngày để tích đầu việc cụ thể & xem biểu đồ giờ:")
-    day_cols = st.columns(4)
+    changed_any = False
     for i, d in enumerate(days):
-        col = day_cols[i % 4]
+        is_rest = (d.get("day_type", "Ngày làm việc") == "Ngày nghỉ")
+        box_cls = "rest-row-box" if is_rest else "normal-row-box"
         eff = calc_day_efficiency(d)
-        dt = d.get("day_type", "Ngày làm việc")
-        label = f"{d['day']} {d['date']} ({eff}%)" if dt != "Ngày nghỉ" else f"{d['day']} {d['date']} (Nghỉ)"
-        if col.button(label, key=f"btn_day_{i}", use_container_width=True):
+
+        st.markdown(f'<div class="{box_cls}">', unsafe_allow_html=True)
+        cols = st.columns([1.0, 1.3, 1.9, 1.6, 1.5, 1.6, 1.2])
+
+        # Nút bấm ở cột Ngày để mở thẳng vào chi tiết ngày
+        if cols[0].button(f"{d['day']}\n{d['date']}", key=f"w_day_btn_{w_name}_{i}", use_container_width=True):
             st.session_state.selected_day_idx = i
             st.session_state.view = "day"
             st.rerun()
+
+        cur_dt = d.get("day_type", "Ngày làm việc")
+        new_dt = cols[1].selectbox(
+            "Loại ngày", DAY_TYPE_OPTIONS,
+            index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0,
+            key=f"w_dt_{w_name}_{i}", label_visibility="collapsed"
+        )
+        if new_dt != cur_dt:
+            d["day_type"] = new_dt
+            changed_any = True
+
+        new_hp = cols[2].text_area("Rất ưu tiên", value=d.get("high_priority", ""), key=f"w_hp_{w_name}_{i}", height=78, label_visibility="collapsed")
+        new_mp = cols[3].text_area("Ưu tiên vừa", value=d.get("med_priority", ""), key=f"w_mp_{w_name}_{i}", height=78, label_visibility="collapsed")
+        new_lp = cols[4].text_area("Có thể làm", value=d.get("low_priority", ""), key=f"w_lp_{w_name}_{i}", height=78, label_visibility="collapsed")
+        new_cmt = cols[5].text_area("Comments", value=d.get("comment", ""), key=f"w_cmt_{w_name}_{i}", height=78, label_visibility="collapsed", placeholder="Comment ngày...")
+
+        if new_hp != d.get("high_priority", "") or new_mp != d.get("med_priority", "") or new_lp != d.get("low_priority", "") or new_cmt != d.get("comment", ""):
+            d["high_priority"] = new_hp
+            d["med_priority"] = new_mp
+            d["low_priority"] = new_lp
+            d["comment"] = new_cmt
+            changed_any = True
+
+        with cols[6]:
+            if is_rest:
+                st.markdown('<span class="status-badge" style="background:#334155;color:#cbd5e1;">Ngày nghỉ</span>', unsafe_allow_html=True)
+                st.caption(f"Task: {eff}%")
+            else:
+                render_modern_bar("", eff, compact=True)
+
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    if changed_any:
+        save_data(data)
+
+    if st.button("💾 Lưu & Cập nhật lại Bảng Tuần", type="primary"):
+        save_data(data)
+        st.success("Đã lưu toàn bộ chỉnh sửa bảng tuần!")
+        st.rerun()
 
 # ==========================================
 # 3. GIAO DIỆN CHI TIẾT NGÀY
@@ -682,7 +764,6 @@ elif st.session_state.view == "day":
     st.button(f"⬅️ Quay lại {w_name}", on_click=lambda: setattr(st.session_state, "view", "week"))
     st.title(f"📝 Chi tiết ngày: {day['day']} {day['date']}")
 
-    # Chọn loại ngày ngay trên đầu
     dt_col1, dt_col2 = st.columns([1.2, 2])
     with dt_col1:
         cur_dt = day.get("day_type", "Ngày làm việc")
@@ -697,12 +778,8 @@ elif st.session_state.view == "day":
         if show_work_hours:
             st.metric("Tổng giờ từ các task cộng lại", f"{day_total_hrs:.2f} tiếng")
 
-    # --- BIỂU ĐỒ CỘT GIỜ SỬ DỤNG TRONG NGÀY THEO 4 TAG ---
     day_tag_totals = calc_day_hours_by_tag(day)
-    bar_df = pd.DataFrame([
-        {"Tiêu chí": k, "Số giờ": v}
-        for k, v in day_tag_totals.items()
-    ])
+    bar_df = pd.DataFrame([{"Tiêu chí": k, "Số giờ": v} for k, v in day_tag_totals.items()])
     fig_day = px.bar(
         bar_df, x="Tiêu chí", y="Số giờ", text="Số giờ", color="Tiêu chí",
         color_discrete_map={
@@ -718,25 +795,24 @@ elif st.session_state.view == "day":
     fig_day.update_layout(height=270, margin=dict(l=15, r=15, t=40, b=15), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", showlegend=False)
     st.plotly_chart(fig_day, use_container_width=True)
 
-    # Thanh % hiệu quả của ngày
     render_modern_bar("Hiệu quả ngày (Rất ưu tiên ×4 | Ưu tiên vừa ×2 | Có thể làm ×1)", day_eff)
 
-    # --- KHUNG CO RÚT CHO 3 MỤC ĐỊNH HƯỚNG NGÀY ---
-    with st.expander("📌 Định hướng ngày (Rất ưu tiên / Ưu tiên vừa / Có thể làm) — bấm để mở/thu gọn", expanded=False):
+    with st.expander("📌 Định hướng ngày & Comment (Rất ưu tiên / Ưu tiên vừa / Có thể làm) — bấm để mở/thu gọn", expanded=False):
         new_high = st.text_area("🔴 Rất ưu tiên:", value=day.get("high_priority", ""), height=65)
         new_med = st.text_area("🟡 Ưu tiên vừa:", value=day.get("med_priority", ""), height=65)
         new_low = st.text_area("🟢 Có thể làm:", value=day.get("low_priority", ""), height=65)
-        new_note = st.text_area("💬 Ghi chú hiệu quả / cảm nhận hôm nay:", value=day.get("efficiency_note", ""), height=65)
+        new_cmt = st.text_area("💬 Comment của ngày:", value=day.get("comment", ""), height=65)
+        new_note = st.text_area("Ghi chú hiệu quả / cảm nhận hôm nay:", value=day.get("efficiency_note", ""), height=65)
         if st.button("💾 Lưu định hướng & ghi chú ngày"):
             day["high_priority"] = new_high
             day["med_priority"] = new_med
             day["low_priority"] = new_low
+            day["comment"] = new_cmt
             day["efficiency_note"] = new_note
             save_data(data)
             st.success("Đã lưu!")
             st.rerun()
 
-    # --- BẢNG CHECKLIST ĐẦU VIỆC CỤ THỂ (TỰ ĐỘNG TÍNH GIỜ & %) ---
     st.subheader("✅ Danh sách đầu việc cụ thể")
     task_df = pd.DataFrame(day.get("task_items", []))
     if task_df.empty:
