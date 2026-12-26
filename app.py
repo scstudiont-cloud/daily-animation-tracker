@@ -104,13 +104,13 @@ def apply_background(bg_base64=None, bg_url=None, opacity=0.82):
             unsafe_allow_html=True
         )
 
-# --- CUSTOM CSS (DARK MODE) ---
+# --- CUSTOM CSS (DARK MODE + HIGH CONTRAST CARDS + MOBILE RESPONSIVE) ---
 st.markdown("""
 <style>
     .modern-bar-bg {
         background-color: #1e293b;
         border-radius: 999px;
-        height: 14px;
+        height: 12px;
         width: 100%;
         overflow: hidden;
         margin: 4px 0 8px 0;
@@ -120,23 +120,23 @@ st.markdown("""
         border-radius: 999px;
         transition: width 0.4s ease;
     }
-    .pct-badge { font-weight: 700; font-size: 0.9rem; }
+    .pct-badge { font-weight: 700; font-size: 0.88rem; }
     .goal-banner {
         background: rgba(15, 23, 42, 0.92);
         border-left: 6px solid #38bdf8;
         border-radius: 10px;
-        padding: 14px 20px;
-        margin-bottom: 16px;
-        font-size: 1.15rem;
+        padding: 12px 16px;
+        margin-bottom: 14px;
+        font-size: 1.05rem;
         font-weight: 800;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.4px;
         color: #f8fafc;
         line-height: 1.4;
     }
     .week-row-header {
         font-weight: 700;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         color: #94a3b8;
         text-transform: uppercase;
         border-bottom: 1px solid #334155;
@@ -166,37 +166,140 @@ st.markdown("""
         margin-bottom: 8px;
     }
     .normal-row-box {
-        background: rgba(30, 41, 59, 0.45);
-        border: 1px solid rgba(51, 65, 85, 0.65);
-        border-radius: 10px;
-        padding: 10px 12px;
-        margin-bottom: 8px;
-    }
-    .today-row-box {
-        background: rgba(14, 116, 144, 0.22);
-        border: 2px solid #38bdf8;
-        box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
-        border-radius: 10px;
-        padding: 10px 12px;
-        margin-bottom: 8px;
-    }
-    .wrapped-text { white-space: pre-wrap; word-wrap: break-word; font-size: 0.88rem; line-height: 1.4; }
-    .kpi-card {
-        background: rgba(15, 23, 42, 0.82);
-        border: 1px solid #334155;
-        border-radius: 10px;
+        background: rgba(18, 18, 22, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
         padding: 12px 14px;
         margin-bottom: 10px;
     }
+    .today-row-box {
+        background: rgba(14, 116, 144, 0.24);
+        border: 2px solid #38bdf8;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+    }
+    /* High-contrast Month Cards (Hero + Compact) */
+    .hero-month-card {
+        background: rgba(18, 18, 22, 0.90);
+        border: 1.5px solid rgba(56, 189, 248, 0.55);
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35), 0 0 18px rgba(56, 189, 248, 0.12);
+        border-radius: 14px;
+        padding: 16px 18px;
+        margin-bottom: 14px;
+    }
+    .compact-month-card {
+        background: rgba(18, 18, 22, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 10px;
+        transition: opacity 0.2s ease, border-color 0.2s ease;
+    }
+    .compact-month-dim {
+        opacity: 0.55;
+    }
+    /* Output Commitment Pills (Year View) */
+    .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        align-items: center;
+        margin: 6px 0 8px 0;
+    }
+    .out-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        background: rgba(51, 65, 85, 0.75);
+        color: #e2e8f0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .out-pill-done {
+        background: rgba(22, 163, 74, 0.28);
+        color: #86efac;
+        border: 1px solid #22c55e;
+    }
+    .out-pill-summary {
+        background: rgba(56, 189, 248, 0.18);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.45);
+    }
+    /* Compact Output Card (Month View, ~65-80px height) */
+    .compact-out-card {
+        background: rgba(18, 18, 22, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 10px;
+        padding: 8px 12px;
+        margin-bottom: 4px;
+    }
+    .compact-out-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.88rem;
+        margin-bottom: 5px;
+    }
+    .compact-out-bar-bg {
+        background: #1e293b;
+        border-radius: 999px;
+        height: 6px;
+        width: 100%;
+        overflow: hidden;
+        margin-bottom: 4px;
+    }
+    .compact-out-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+    }
+    .compact-out-pace {
+        font-size: 11px;
+        line-height: 1.25;
+        color: #cbd5e1;
+    }
+    .wrapped-text { white-space: pre-wrap; word-wrap: break-word; font-size: 0.86rem; line-height: 1.4; }
     .fire-banner {
         background: linear-gradient(90deg, rgba(234,88,12,0.28), rgba(220,38,38,0.28));
         border: 1px solid #f97316;
         border-radius: 10px;
-        padding: 8px 14px;
+        padding: 8px 12px;
         color: #fdba74;
         font-weight: 800;
         text-align: center;
         margin-top: 6px;
+        font-size: 0.88rem;
+    }
+    /* MOBILE / PORTRAIT RESPONSIVE */
+    @media (max-width: 768px) {
+        .block-container {
+            padding-left: 0.7rem !important;
+            padding-right: 0.7rem !important;
+            padding-top: 1.2rem !important;
+        }
+        h1 { font-size: 1.45rem !important; }
+        h2 { font-size: 1.2rem !important; }
+        h3 { font-size: 1.05rem !important; }
+        .stButton > button {
+            padding: 0.32rem 0.55rem !important;
+            font-size: 0.82rem !important;
+            min-height: 2.1rem !important;
+        }
+        .hero-month-card, .compact-month-card {
+            padding: 12px 12px !important;
+            margin-bottom: 8px !important;
+        }
+        .compact-out-card {
+            padding: 7px 10px !important;
+        }
+        .goal-banner {
+            font-size: 0.88rem !important;
+            padding: 10px 12px !important;
+        }
     }
 </style>
 """, unsafe_allow_html=True)
@@ -213,9 +316,9 @@ def get_bar_color(pct, force_red=False):
 
 def render_modern_bar(label, pct, compact=False, force_red=False, extra_badge=""):
     color = get_bar_color(pct, force_red=force_red)
-    height = "11px" if compact else "14px"
+    height = "9px" if compact else "12px"
     width = min(max(pct, 0), 100)
-    label_html = f'<span style="font-size:0.86rem; color:#e2e8f0;">{label}</span>' if label else ""
+    label_html = f'<span style="font-size:0.84rem; color:#e2e8f0;">{label}</span>' if label else ""
     html = (
         f'<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">'
         f'{label_html}'
@@ -226,6 +329,23 @@ def render_modern_bar(label, pct, compact=False, force_red=False, extra_badge=""
         f'</div>'
     )
     st.markdown(html, unsafe_allow_html=True)
+
+def render_output_pills_html(trackers):
+    """Single-line compact HTML badge/pill summary for Year View."""
+    if not trackers:
+        return ""
+    done_count = sum(1 for tr in trackers if float(tr.get("current", 0)) >= max(float(tr.get("target", 1)), 0.01))
+    pills = [f'<span class="out-pill out-pill-summary">🎯 {done_count}/{len(trackers)} xong</span>']
+    for tr in trackers:
+        cur_v = float(tr.get("current", 0))
+        tgt_v = max(float(tr.get("target", 1)), 0.01)
+        pct = min(round((cur_v / tgt_v) * 100), 100)
+        short_name = str(tr.get("name", "")).strip()
+        if len(short_name) > 12:
+            short_name = short_name[:11] + "…"
+        cls = "out-pill out-pill-done" if pct >= 100 else "out-pill"
+        pills.append(f'<span class="{cls}">{short_name}: {pct}%</span>')
+    return f'<div class="pill-row">{"".join(pills)}</div>'
 
 def get_weekly_verdict(pct):
     if pct >= 90:
@@ -383,7 +503,6 @@ def get_all_days_sorted(data):
     return all_days
 
 def get_month_daily_expenses(data, month_name):
-    """Returns dict {day_int: expense_vnd} for Mini Expense Map."""
     num_days = MONTH_DAYS.get(month_name, 30)
     daily_map = {d_num: 0.0 for d_num in range(1, num_days + 1)}
     if month_name == "December":
@@ -398,13 +517,11 @@ def get_month_daily_expenses(data, month_name):
     return daily_map
 
 def render_mini_expense_map(daily_map, daily_limit, month_name):
-    """Compact go.Heatmap expense strip inside each Month Card."""
     days_list = list(daily_map.keys())
     vals = [daily_map[d] for d in days_list]
     total_exp = sum(vals)
     over_days = sum(1 for v in vals if v > daily_limit and v > 0)
 
-    # z values: 0 = unlogged (#262730), 1 = safe (#2ecc71), 2 = over (#ff4b4b)
     z_vals = []
     hover_texts = []
     for d_num, v in zip(days_list, vals):
@@ -423,25 +540,16 @@ def render_mini_expense_map(daily_map, daily_limit, month_name):
     )
 
     fig = go.Figure(data=go.Heatmap(
-        z=[z_vals],
-        x=days_list,
-        y=[""],
-        text=[hover_texts],
-        hoverinfo="text",
+        z=[z_vals], x=days_list, y=[""],
+        text=[hover_texts], hoverinfo="text",
         zmin=0, zmax=2,
-        colorscale=[
-            [0.0, "#262730"],
-            [0.5, "#2ecc71"],
-            [1.0, "#ff4b4b"]
-        ],
+        colorscale=[[0.0, "#262730"], [0.5, "#2ecc71"], [1.0, "#ff4b4b"]],
         showscale=False, xgap=2, ygap=2
     ))
     fig.update_layout(
-        template="plotly_dark",
-        height=60,
-        margin=dict(l=2, r=2, t=2, b=16),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
+        template="plotly_dark", height=56,
+        margin=dict(l=2, r=2, t=2, b=14),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         yaxis=dict(visible=False),
         xaxis=dict(showticklabels=False, showgrid=False, zeroline=False)
     )
@@ -489,23 +597,23 @@ def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
     html_code = f"""
     <div id="urgency-box" style="
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        padding: 16px 20px; border-radius: 12px; color: #f8fafc;
+        padding: 14px 16px; border-radius: 12px; color: #f8fafc;
         border: 2px solid #475569; background: #0f172a; transition: all 0.3s ease;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
-          <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">
-            ⏳ Time Left Until Bedtime ({bedtime_hour:02d}:{bedtime_min:02d})
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">
+            ⏳ Until Bedtime ({bedtime_hour:02d}:{bedtime_min:02d})
           </div>
-          <div id="countdown" style="font-size:32px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
+          <div id="countdown" style="font-size:28px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
         </div>
         <div style="text-align:center;">
-          <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">Work Left Today (Unchecked)</div>
-          <div style="font-size:26px; font-weight:800;">{work_left_hours:.2f}h</div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">Work Left (Unchecked)</div>
+          <div style="font-size:24px; font-weight:800;">{work_left_hours:.2f}h</div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">Pressure Ratio</div>
-          <div id="pressure-text" style="font-size:24px; font-weight:800;">--%</div>
-          <div id="buffer-text" style="font-size:12px; opacity:0.9;">Calculating...</div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">Pressure</div>
+          <div id="pressure-text" style="font-size:22px; font-weight:800;">--%</div>
+          <div id="buffer-text" style="font-size:11px; opacity:0.9;">Calculating...</div>
         </div>
       </div>
     </div>
@@ -530,12 +638,12 @@ def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
             box.style.background = "#450a0a";
             box.style.borderColor = "#ef4444";
             pt.textContent = "OVERDUE!";
-            bt.textContent = "Past bedtime with " + workLeft.toFixed(2) + "h unfinished!";
+            bt.textContent = "Past bedtime with " + workLeft.toFixed(2) + "h left!";
           }} else {{
             box.style.background = "#052e16";
             box.style.borderColor = "#22c55e";
             pt.textContent = "DONE";
-            bt.textContent = "All tasks checked. Go to sleep!";
+            bt.textContent = "All tasks checked!";
           }}
           return;
         }}
@@ -553,37 +661,28 @@ def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
         if (workLeft <= 0) {{
           box.style.background = "#052e16";
           box.style.borderColor = "#22c55e";
-          bt.textContent = "All tasks completed!";
+          bt.textContent = "Completed!";
         }} else if (ratio >= 100) {{
           box.style.background = "#450a0a";
           box.style.borderColor = "#ef4444";
-          bt.textContent = "RED ALERT: Deficit of " + Math.abs(buffer).toFixed(1) + "h!";
+          bt.textContent = "RED: -" + Math.abs(buffer).toFixed(1) + "h deficit!";
         }} else if (ratio >= 70) {{
           box.style.background = "#431407";
           box.style.borderColor = "#f97316";
-          bt.textContent = "URGENT: Only " + buffer.toFixed(1) + "h buffer left!";
+          bt.textContent = "URGENT: " + buffer.toFixed(1) + "h buffer";
         }} else {{
           box.style.background = "#1e293b";
           box.style.borderColor = "#eab308";
-          bt.textContent = "Buffer remaining: " + buffer.toFixed(1) + "h";
+          bt.textContent = "Buffer: " + buffer.toFixed(1) + "h";
         }}
       }}
       updateClock();
       setInterval(updateClock, 1000);
     </script>
     """
-    components.html(html_code, height=110)
+    components.html(html_code, height=104)
 
 def render_sidebar_pomodoro():
-    """
-    Upgraded Pomodoro Timer:
-    - Compact sidebar widget with 25m / 50m / 5m quick presets & Start.
-    - Clicking Start injects a Fullscreen Focus Overlay directly into window.parent.document
-      with huge tabular-nums countdown, progress bar, Pause/Resume & Exit/Stop buttons.
-    - When hitting 00:00, plays a repeating Web Audio API 'ring ring' bell,
-      flashes the overlay red/orange, shows 'RING RING! HẾT GIỜ FOCUS!',
-      and requests Browser Notification API if permitted.
-    """
     pomo_html = """
     <div style="
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -615,12 +714,10 @@ def render_sidebar_pomodoro():
         const s = sec % 60;
         return String(m).padStart(2,'0') + ":" + String(s).padStart(2,'0');
       }
-
       function updateSidebar() {
         const el = document.getElementById('pomo-display');
         if (el) el.textContent = fmtTime(remaining);
       }
-
       function setTimer(mins) {
         stopAll();
         defaultSec = mins * 60;
@@ -628,11 +725,9 @@ def render_sidebar_pomodoro():
         document.getElementById('pomo-status').textContent = mins + "m mode selected";
         updateSidebar();
       }
-
       function getParentDoc() {
         try { return window.parent.document; } catch(e) { return document; }
       }
-
       function playRingOnce() {
         try {
           if (!audioCtx) {
@@ -641,7 +736,6 @@ def render_sidebar_pomodoro():
           }
           if (audioCtx.state === 'suspended') audioCtx.resume();
           const now = audioCtx.currentTime;
-          // Double 'ring ring' metallic chime
           [0, 0.25].forEach(offset => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
@@ -658,26 +752,18 @@ def render_sidebar_pomodoro():
           });
         } catch(e) {}
       }
-
       function startRinging() {
         playRingOnce();
-        if (!ringInterval) {
-          ringInterval = setInterval(playRingOnce, 1200);
-        }
+        if (!ringInterval) ringInterval = setInterval(playRingOnce, 1200);
         try {
           if ("Notification" in window && Notification.permission === "granted") {
-            new Notification("⏰ RING RING! HẾT GIỜ FOCUS!", { body: "Pomodoro timer finished!" });
+            new Notification("⏰ RING RING! HẾT GIỜ FOCUS!", { body: "Pomodoro finished!" });
           }
         } catch(e) {}
       }
-
       function stopRinging() {
-        if (ringInterval) {
-          clearInterval(ringInterval);
-          ringInterval = null;
-        }
+        if (ringInterval) { clearInterval(ringInterval); ringInterval = null; }
       }
-
       function ensureOverlay() {
         const pDoc = getParentDoc();
         let ov = pDoc.getElementById('pomo-fullscreen-overlay');
@@ -685,10 +771,7 @@ def render_sidebar_pomodoro():
           const styleEl = pDoc.getElementById('pomo-ov-style') || pDoc.createElement('style');
           styleEl.id = 'pomo-ov-style';
           styleEl.textContent = `
-            @keyframes pomoFlash {
-              0%, 100% { background: #450a0a; }
-              50% { background: #9a3412; }
-            }
+            @keyframes pomoFlash { 0%, 100% { background: #450a0a; } 50% { background: #9a3412; } }
             .pomo-ringing { animation: pomoFlash 0.9s infinite ease-in-out !important; }
           `;
           pDoc.head.appendChild(styleEl);
@@ -703,16 +786,12 @@ def render_sidebar_pomodoro():
             transition: background 0.3s ease;
           `;
           ov.innerHTML = `
-            <div id="ov-title" style="font-size:20px; letter-spacing:3px; text-transform:uppercase; color:#94a3b8; margin-bottom:14px;">
-              🎯 DEEP FOCUS MODE
-            </div>
-            <div id="ov-clock" style="font-size:min(20vw, 150px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1;">
-              25:00
-            </div>
+            <div id="ov-title" style="font-size:20px; letter-spacing:3px; text-transform:uppercase; color:#94a3b8; margin-bottom:14px;">🎯 DEEP FOCUS MODE</div>
+            <div id="ov-clock" style="font-size:min(20vw, 150px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1;">25:00</div>
             <div style="width:min(80vw, 520px); height:10px; background:#1e293b; border-radius:999px; overflow:hidden; margin:28px 0;">
               <div id="ov-bar" style="height:100%; width:100%; background:linear-gradient(90deg, #38bdf8, #22c55e); transition:width 0.5s linear;"></div>
             </div>
-            <div id="ov-actions" style="display:flex; gap:16px; margin-top:10px;">
+            <div style="display:flex; gap:16px; margin-top:10px;">
               <button id="ov-pause-btn" style="background:#ca8a04; color:#fff; border:none; border-radius:10px; padding:12px 28px; font-size:16px; font-weight:700; cursor:pointer;">Pause</button>
               <button id="ov-exit-btn" style="background:#334155; color:#fff; border:none; border-radius:10px; padding:12px 28px; font-size:16px; font-weight:700; cursor:pointer;">Thoát / Stop</button>
             </div>
@@ -721,34 +800,25 @@ def render_sidebar_pomodoro():
         }
         return ov;
       }
-
       function updateOverlay() {
         const pDoc = getParentDoc();
         const clk = pDoc.getElementById('ov-clock');
         const bar = pDoc.getElementById('ov-bar');
         if (clk) clk.textContent = fmtTime(remaining);
-        if (bar) {
-          const pct = defaultSec > 0 ? (remaining / defaultSec) * 100 : 0;
-          bar.style.width = pct + "%";
-        }
+        if (bar) bar.style.width = (defaultSec > 0 ? (remaining / defaultSec) * 100 : 0) + "%";
       }
-
       function closeOverlay() {
         stopRinging();
         const pDoc = getParentDoc();
         const ov = pDoc.getElementById('pomo-fullscreen-overlay');
         if (ov) ov.remove();
-        try {
-          if (pDoc.fullscreenElement) pDoc.exitFullscreen();
-        } catch(e) {}
+        try { if (pDoc.fullscreenElement) pDoc.exitFullscreen(); } catch(e) {}
       }
-
       function stopAll() {
         if (timerId) { clearInterval(timerId); timerId = null; }
         stopRinging();
         isPaused = false;
       }
-
       function resetTimer() {
         stopAll();
         closeOverlay();
@@ -756,13 +826,8 @@ def render_sidebar_pomodoro():
         document.getElementById('pomo-status').textContent = "";
         updateSidebar();
       }
-
       function startFocusFullscreen() {
-        try {
-          if ("Notification" in window && Notification.permission === "default") {
-            Notification.requestPermission();
-          }
-        } catch(e) {}
+        try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch(e) {}
         try {
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (!audioCtx) audioCtx = new Ctx();
@@ -792,9 +857,7 @@ def render_sidebar_pomodoro():
           document.getElementById('pomo-status').textContent = "Stopped";
         };
 
-        try {
-          if (ov.requestFullscreen) ov.requestFullscreen();
-        } catch(e) {}
+        try { if (ov.requestFullscreen) ov.requestFullscreen(); } catch(e) {}
 
         document.getElementById('pomo-status').textContent = "Focusing (Fullscreen)...";
         updateOverlay();
@@ -819,7 +882,6 @@ def render_sidebar_pomodoro():
           }
         }, 1000);
       }
-
       updateSidebar();
     </script>
     """
@@ -839,26 +901,19 @@ def render_heatmap(data, title="Activity & Discipline Heatmap (2026)"):
         z=[scores], x=dates, y=["2026"],
         text=[texts], hoverinfo="text",
         zmin=-1, zmax=100,
-        colorscale=[
-            [0.0, "#1e293b"],
-            [0.01, "#991b1b"],
-            [0.50, "#eab308"],
-            [0.90, "#15803d"],
-            [1.0, "#22c55e"]
-        ],
+        colorscale=[[0.0, "#1e293b"], [0.01, "#991b1b"], [0.50, "#eab308"], [0.90, "#15803d"], [1.0, "#22c55e"]],
         showscale=False, xgap=4, ygap=4
     ))
     fig.update_layout(
-        template="plotly_dark",
-        title=title, height=145,
-        margin=dict(l=15, r=15, t=38, b=28),
+        template="plotly_dark", title=title, height=138,
+        margin=dict(l=12, r=12, t=36, b=24),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         yaxis=dict(visible=False),
-        xaxis=dict(tickfont=dict(color="#cbd5e1", size=11))
+        xaxis=dict(tickfont=dict(color="#cbd5e1", size=10))
     )
     st.plotly_chart(fig, use_container_width=True)
 
-# --- DEFAULT DATA (FULL ENGLISH MONTH NAMES) ---
+# --- DEFAULT DATA ---
 def make_task(name, priority, tag, hours=0.0, done=False):
     return {"name": name, "priority": priority, "tag": normalize_tag(tag), "hours": float(hours), "done": done}
 
@@ -885,10 +940,10 @@ DEFAULT_MONTHS["December"].update({
     "main_work": "Maintain 6.5h/day with 3-min thumbnails & A/B poses.",
     "work_target": 65.0,
     "trackers": [
-        {"name": "Read Book", "unit": "trang", "current": 0, "target": 200, "step": 15},
-        {"name": "Running", "unit": "km", "current": 0, "target": 40, "step": 5},
-        {"name": "Pose / Facial Studies", "unit": "bài", "current": 0, "target": 25, "step": 1},
-        {"name": "French Lessons", "unit": "bài", "current": 0, "target": 15, "step": 1}
+        {"name": "Sách", "unit": "trang", "current": 0, "target": 200, "step": 15},
+        {"name": "Chạy", "unit": "km", "current": 0, "target": 40, "step": 5},
+        {"name": "Pose Study", "unit": "bài", "current": 0, "target": 25, "step": 1},
+        {"name": "Tiếng Pháp", "unit": "bài", "current": 0, "target": 15, "step": 1}
     ]
 })
 
@@ -1089,7 +1144,7 @@ DEFAULT_DATA = {
     }
 }
 
-# --- LOAD / SAVE DATA (BACKWARD COMPATIBLE) ---
+# --- LOAD / SAVE DATA ---
 def save_data(data):
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
@@ -1103,11 +1158,8 @@ def ensure_schema(loaded):
     loaded.setdefault("bg_opacity", 0.82)
     loaded.setdefault("week_summaries", copy.deepcopy(DEFAULT_DATA["week_summaries"]))
 
-    # Migrate 'Month 1'..'Month 12' -> 'January'..'December'
     raw_months = loaded.get("months", {})
-    migrated_months = {}
-    for m_name in MONTH_NAMES:
-        migrated_months[m_name] = copy.deepcopy(DEFAULT_MONTHS[m_name])
+    migrated_months = {m_name: copy.deepcopy(DEFAULT_MONTHS[m_name]) for m_name in MONTH_NAMES}
     for old_k, old_v in raw_months.items():
         new_k = normalize_month_key(old_k)
         if new_k in migrated_months and isinstance(old_v, dict):
@@ -1187,7 +1239,6 @@ with st.sidebar:
         st.session_state.view = "day"
         st.rerun()
 
-    # FULLSCREEN POMODORO FOCUS TIMER WITH RING RING ALARM
     st.divider()
     render_sidebar_pomodoro()
     if st.button("➕ Log +0.5h (1 Pomodoro) to Today", use_container_width=True):
@@ -1234,7 +1285,6 @@ with st.sidebar:
         os.remove(BG_FILE)
         st.rerun()
 
-    # BACKUP & RESTORE JSON
     st.divider()
     st.subheader("💾 Backup & Restore")
     backup_str = json.dumps(data, ensure_ascii=False, indent=2)
@@ -1285,7 +1335,7 @@ if show_goal and st.session_state.view != "year":
     st.markdown(f'<div class="goal-banner">🎯 MONTHLY GOAL: {data["monthly_goal"].upper()}</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 0. YEAR 2026 COMMAND CENTER
+# 0. YEAR 2026 COMMAND CENTER (HERO CARD + Q1-Q4 COMPACT CARDS)
 # ==========================================
 if st.session_state.view == "year":
     st.title("🗓️ 2026 Command Center")
@@ -1295,18 +1345,69 @@ if st.session_state.view == "year":
     sc2.metric("🏆 Longest Streak", f"{streak_info['longest']} day{'s' if streak_info['longest'] != 1 else ''}")
     sc3.metric("📉 Shortest Streak", f"{streak_info['shortest']} day{'s' if streak_info['shortest'] != 1 else ''}")
     if streak_info["current"] > 10 or streak_info["longest"] > 10:
-        st.markdown('<div class="fire-banner">🔥🔥🔥 YOU\'RE ON FIRE!! Over 10 consecutive disciplined days! Keep the momentum blazing! 🔥🔥🔥</div>', unsafe_allow_html=True)
+        st.markdown('<div class="fire-banner">🔥🔥🔥 YOU\'RE ON FIRE!! Over 10 consecutive disciplined days! 🔥🔥🔥</div>', unsafe_allow_html=True)
 
     # Auto roll-up December actuals & finance
     dec_actuals = calc_month_pillar_actuals(data)
     dec_info = data["months"]["December"]
-    dec_weighted_pct, dec_pillar_pcts, _ = calc_weighted_month_score(dec_actuals, dec_info)
+    dec_weighted_pct, dec_pillar_pcts, dec_weakest = calc_weighted_month_score(dec_actuals, dec_info)
     dec_info["efficiency"] = dec_weighted_pct
     all_dec_days = get_all_days_sorted(data)
     dec_info["income"] = sum(calc_day_finance(d)[0] for _, _, d in all_dec_days)
     dec_info["expense"] = sum(calc_day_finance(d)[1] for _, _, d in all_dec_days)
 
-    # 1. YEARLY MULTI-BAR PERFORMANCE CHART
+    daily_limit = int(data.get("daily_expense_limit", 200000))
+    key_map = {
+        "Main Work": "work_target",
+        "Core Skills": "skills_target",
+        "Side Projects / Lab": "exp_target",
+        "Input / Life": "world_target"
+    }
+
+    # --- 1. HERO CARD FOR CURRENT MONTH (DECEMBER) ---
+    current_month = "December"
+    st.markdown('<div class="hero-month-card">', unsafe_allow_html=True)
+    hc_top1, hc_top2 = st.columns([2.2, 1])
+    with hc_top1:
+        st.markdown(f"## ⭐ {current_month} 2026 <span style='font-size:0.8rem; color:#38bdf8;'>(CURRENT MONTH)</span>", unsafe_allow_html=True)
+        render_modern_bar("Weighted Month Score", dec_weighted_pct)
+        st.caption(f"⚠️ **Đang bị kéo tụt bởi:** `{dec_weakest}` ({dec_pillar_pcts[dec_weakest]}%)")
+        st.markdown(render_output_pills_html(dec_info.get("trackers", [])), unsafe_allow_html=True)
+    with hc_top2:
+        st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+        if st.button("🚀 Open December Command Center", key="open_dec_hero", use_container_width=True, type="primary"):
+            st.session_state.view = "month"
+            st.rerun()
+
+    hp_cols = st.columns(4)
+    for i, p in enumerate(PILLAR_TAGS):
+        act = dec_actuals[p]
+        tgt = float(dec_info.get(key_map[p], 10.0))
+        gap = max(0.0, round(tgt - act, 1))
+        pct_val = min(int((act / tgt) * 100), 100) if tgt > 0 else 0
+        with hp_cols[i]:
+            st.caption(f"**{p}:** {act:.1f}/{tgt:.0f}h (Gap {gap:.1f}h)")
+            st.progress(pct_val / 100)
+
+    dec_exp_map = get_month_daily_expenses(data, current_month)
+    render_mini_expense_map(dec_exp_map, daily_limit, current_month)
+
+    with st.expander(f"✏️ View / Edit {current_month}", expanded=False):
+        st.caption("*(Actual hours auto roll-up from Done tasks in Day Details)*")
+        c1, c2 = st.columns(2)
+        mw_t = c1.number_input("Main Work Target (h)", value=float(dec_info.get("work_target", 65.0)), step=1.0, key="mwt_hero")
+        sk_t = c2.number_input("Core Skills Target (h)", value=float(dec_info.get("skills_target", 30.0)), step=1.0, key="skt_hero")
+        ex_t = c1.number_input("Side Projects Target (h)", value=float(dec_info.get("exp_target", 12.0)), step=1.0, key="ext_hero")
+        wk_t = c2.number_input("Input / Life Target (h)", value=float(dec_info.get("world_target", 8.0)), step=1.0, key="wkt_hero")
+        new_notes = st.text_area("Notes:", value=dec_info.get("skills", ""), key="nt_hero", height=55)
+        if st.button(f"💾 Save {current_month}", key="save_hero", use_container_width=True):
+            dec_info.update({"work_target": mw_t, "skills_target": sk_t, "exp_target": ex_t, "world_target": wk_t, "skills": new_notes})
+            save_data(data)
+            st.success(f"Saved {current_month}!")
+            st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    # --- YEARLY MULTI-BAR PERFORMANCE CHART ---
     w_scores_list, mw_list, sk_list, ex_list, in_list = [], [], [], [], []
     inc_list, exp_list = [], []
     for m_name in MONTH_NAMES:
@@ -1323,130 +1424,94 @@ if st.session_state.view == "year":
         exp_list.append(float(m_info.get("expense", 0.0)))
 
     fig_multi = go.Figure()
-    series = [
+    for name, vals, color in [
         ("Weighted Score (%)", w_scores_list, "#ff4b4b"),
         ("Main Work (%)", mw_list, "#3b82f6"),
         ("Core Skills (%)", sk_list, "#22c55e"),
         ("Side Projects / Lab (%)", ex_list, "#f59e0b"),
         ("Input / Life (%)", in_list, "#a855f7"),
-    ]
-    for name, vals, color in series:
+    ]:
         fig_multi.add_trace(go.Bar(
             name=name, x=MONTH_ABBR, y=vals, marker_color=color,
             customdata=MONTH_NAMES,
             hovertemplate="%{customdata} — " + name + ": %{y}%<extra></extra>"
         ))
-    fig_multi.add_hline(
-        y=80, line_dash="dash", line_color="#2ecc71",
-        annotation_text="Target: 80%", annotation_position="top right",
-        annotation_font_color="#2ecc71"
-    )
+    fig_multi.add_hline(y=80, line_dash="dash", line_color="#2ecc71", annotation_text="Target: 80%", annotation_position="top right", annotation_font_color="#2ecc71")
     fig_multi.update_layout(
         template="plotly_dark", barmode="group",
         title="Yearly Multi-Bar Performance Chart (2026)",
         yaxis=dict(range=[0, 105], title="Efficiency (%)", gridcolor="#334155"),
-        xaxis=dict(title="Month"),
-        height=340, margin=dict(l=20, r=20, t=45, b=20),
+        height=310, margin=dict(l=16, r=16, t=42, b=18),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
     )
     st.plotly_chart(fig_multi, use_container_width=True)
 
-    # 2. YEARLY INCOME VS EXPENSES CHART
     fig_fin_year = go.Figure()
-    fig_fin_year.add_trace(go.Bar(
-        name="Income (VND)", x=MONTH_ABBR, y=inc_list, marker_color="#2ecc71",
-        customdata=MONTH_NAMES,
-        hovertemplate="%{customdata} — Income: %{y:,.0f} ₫<extra></extra>"
-    ))
-    fig_fin_year.add_trace(go.Bar(
-        name="Expenses (VND)", x=MONTH_ABBR, y=exp_list, marker_color="#ff4b4b",
-        customdata=MONTH_NAMES,
-        hovertemplate="%{customdata} — Expenses: %{y:,.0f} ₫<extra></extra>"
-    ))
+    fig_fin_year.add_trace(go.Bar(name="Income (VND)", x=MONTH_ABBR, y=inc_list, marker_color="#2ecc71", customdata=MONTH_NAMES, hovertemplate="%{customdata} — Income: %{y:,.0f} ₫<extra></extra>"))
+    fig_fin_year.add_trace(go.Bar(name="Expenses (VND)", x=MONTH_ABBR, y=exp_list, marker_color="#ff4b4b", customdata=MONTH_NAMES, hovertemplate="%{customdata} — Expenses: %{y:,.0f} ₫<extra></extra>"))
     fig_fin_year.update_layout(
         template="plotly_dark", barmode="group",
         title="Yearly Income vs. Expenses (2026)",
         yaxis=dict(title="Amount (VND)", gridcolor="#334155"),
-        height=290, margin=dict(l=20, r=20, t=45, b=20),
+        height=260, margin=dict(l=16, r=16, t=42, b=18),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
     )
     st.plotly_chart(fig_fin_year, use_container_width=True)
 
-    render_heatmap(data, "GitHub-Style Discipline Heatmap (December 2026)")
+    # --- 2. OTHER 11 MONTHS: COMPACT CARDS IN Q1-Q4 TABS ---
+    st.subheader("📆 All Other Months (Compact View)")
+    q_tabs = st.tabs(["Q1 (Jan–Mar)", "Q2 (Apr–Jun)", "Q3 (Jul–Sep)", "Q4 (Oct–Nov)"])
+    quarters = [
+        ["January", "February", "March"],
+        ["April", "May", "June"],
+        ["July", "August", "September"],
+        ["October", "November"]
+    ]
 
-    year_avg = round(sum(m["efficiency"] for m in data["months"].values()) / len(data["months"]))
-    render_modern_bar("2026 Yearly Average Efficiency", year_avg)
-    st.divider()
+    for tab, q_months in zip(q_tabs, quarters):
+        with tab:
+            cols = st.columns(len(q_months))
+            for idx, m_name in enumerate(q_months):
+                m_info = data["months"][m_name]
+                m_score = int(m_info.get("efficiency", 0))
+                m_exp_map = get_month_daily_expenses(data, m_name)
+                m_exp_total = sum(m_exp_map.values())
+                m_over_days = sum(1 for v in m_exp_map.values() if v > daily_limit and v > 0)
+                dim_cls = " compact-month-dim" if (m_score == 0 and m_exp_total == 0) else ""
 
-    daily_limit = int(data.get("daily_expense_limit", 200000))
-    key_map = {
-        "Main Work": "work_target",
-        "Core Skills": "skills_target",
-        "Side Projects / Lab": "exp_target",
-        "Input / Life": "world_target"
-    }
-
-    for row_idx in range(0, len(MONTH_NAMES), 3):
-        cols = st.columns(3)
-        for col_idx in range(3):
-            m_name = MONTH_NAMES[row_idx + col_idx]
-            m_info = data["months"][m_name]
-            is_dec = (m_name == "December")
-            actuals = dec_actuals if is_dec else {p: 0.0 for p in PILLAR_TAGS}
-            w_score, p_pcts, weakest = calc_weighted_month_score(actuals, m_info)
-
-            with cols[col_idx]:
-                st.markdown(f"### {m_name}")
-                render_modern_bar("Weighted Month Score", m_info["efficiency"] if not is_dec else w_score)
-                if is_dec:
-                    st.caption(f"⚠️ **Đang bị kéo tụt bởi:** `{weakest}` ({p_pcts[weakest]}%)")
-
-                for p in PILLAR_TAGS:
-                    act = actuals[p]
-                    tgt = float(m_info.get(key_map[p], 10.0))
-                    gap = max(0.0, round(tgt - act, 1))
-                    pct_val = min(int((act / tgt) * 100), 100) if tgt > 0 else 0
-                    st.caption(f"**{p}:** {act:.1f} / {tgt:.0f}h (Gap: {gap:.1f}h)")
-                    st.progress(pct_val / 100)
-
-                # Mini Expense Map inside each Month Card
-                daily_exp_map = get_month_daily_expenses(data, m_name)
-                render_mini_expense_map(daily_exp_map, daily_limit, m_name)
-
-                with st.expander(f"✏️ View / Edit {m_name}", expanded=False):
-                    if not is_dec:
-                        new_eff = st.slider("Self-rated score (%):", 0, 100, int(m_info["efficiency"]), key=f"eff_{m_name}")
-                    else:
-                        new_eff = w_score
-                        st.caption("*(Actual hours auto roll-up from Done tasks in Day Details)*")
-
-                    c1, c2 = st.columns(2)
-                    mw_t = c1.number_input("Main Work Target (h)", value=float(m_info.get("work_target", 100.0)), step=1.0, key=f"mwt_{m_name}")
-                    sk_t = c2.number_input("Core Skills Target (h)", value=float(m_info.get("skills_target", 30.0)), step=1.0, key=f"skt_{m_name}")
-                    ex_t = c1.number_input("Side Projects Target (h)", value=float(m_info.get("exp_target", 10.0)), step=1.0, key=f"ext_{m_name}")
-                    wk_t = c2.number_input("Input / Life Target (h)", value=float(m_info.get("world_target", 10.0)), step=1.0, key=f"wkt_{m_name}")
-                    new_notes = st.text_area("Notes:", value=m_info.get("skills", ""), key=f"nt_{m_name}", height=55)
-
-                    if st.button(f"💾 Save {m_name}", key=f"save_{m_name}", use_container_width=True):
-                        m_info.update({
-                            "efficiency": new_eff,
-                            "work_target": mw_t, "skills_target": sk_t,
-                            "exp_target": ex_t, "world_target": wk_t,
-                            "skills": new_notes
-                        })
-                        save_data(data)
-                        st.success(f"Saved {m_name}!")
-                        st.rerun()
-
-                if is_dec:
-                    if st.button("👉 Open December Command Center", key="open_dec", use_container_width=True, type="primary"):
-                        st.session_state.view = "month"
-                        st.rerun()
+                with cols[idx]:
+                    st.markdown(f'<div class="compact-month-card{dim_cls}">', unsafe_allow_html=True)
+                    st.markdown(f"**{m_name}**")
+                    render_modern_bar("", m_score, compact=True)
+                    st.markdown(render_output_pills_html(m_info.get("trackers", [])), unsafe_allow_html=True)
+                    st.markdown(
+                        f"<div style='font-size:0.78rem; color:#cbd5e1; margin-bottom:6px;'>"
+                        f"💰 {m_exp_total:,.0f} ₫ &nbsp;|&nbsp; 🔴 {m_over_days} ngày vượt</div>",
+                        unsafe_allow_html=True
+                    )
+                    with st.expander(f"✏️ View / Edit {m_name}", expanded=False):
+                        new_eff = st.slider("Score (%):", 0, 100, m_score, key=f"eff_{m_name}")
+                        for p in PILLAR_TAGS:
+                            tgt = float(m_info.get(key_map[p], 10.0))
+                            st.caption(f"{p}: 0.0 / {tgt:.0f}h")
+                            st.progress(0)
+                        render_mini_expense_map(m_exp_map, daily_limit, m_name)
+                        c1, c2 = st.columns(2)
+                        mw_t = c1.number_input("Main Work (h)", value=float(m_info.get("work_target", 100.0)), step=1.0, key=f"mwt_{m_name}")
+                        sk_t = c2.number_input("Core Skills (h)", value=float(m_info.get("skills_target", 30.0)), step=1.0, key=f"skt_{m_name}")
+                        ex_t = c1.number_input("Side/Lab (h)", value=float(m_info.get("exp_target", 10.0)), step=1.0, key=f"ext_{m_name}")
+                        wk_t = c2.number_input("Input/Life (h)", value=float(m_info.get("world_target", 10.0)), step=1.0, key=f"wkt_{m_name}")
+                        if st.button(f"💾 Save {m_name}", key=f"save_{m_name}", use_container_width=True):
+                            m_info.update({"efficiency": new_eff, "work_target": mw_t, "skills_target": sk_t, "exp_target": ex_t, "world_target": wk_t})
+                            save_data(data)
+                            st.success(f"Saved {m_name}!")
+                            st.rerun()
+                    st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 1. MONTH VIEW (OUTPUT COMMITMENTS + EDIT BUTTON + WEEKS + FINANCE)
+# 1. MONTH VIEW (COMPACT OUTPUT CARDS FOR MOBILE)
 # ==========================================
 elif st.session_state.view == "month":
     st.button("⬅️ Back to Year 2026", on_click=lambda: setattr(st.session_state, "view", "year"))
@@ -1454,9 +1519,9 @@ elif st.session_state.view == "month":
     mc1, mc2, mc3, mc4 = st.columns([2.4, 1, 1, 1])
     with mc1:
         st.title("📅 December 2026")
-    mc2.metric("🔥 Current Streak", f"{streak_info['current']}d")
-    mc3.metric("🏆 Longest Streak", f"{streak_info['longest']}d")
-    mc4.metric("📉 Shortest Streak", f"{streak_info['shortest']}d")
+    mc2.metric("🔥 Streak", f"{streak_info['current']}d")
+    mc3.metric("🏆 Longest", f"{streak_info['longest']}d")
+    mc4.metric("📉 Shortest", f"{streak_info['shortest']}d")
     if streak_info["current"] > 10 or streak_info["longest"] > 10:
         st.markdown('<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>', unsafe_allow_html=True)
 
@@ -1474,108 +1539,107 @@ elif st.session_state.view == "month":
     render_modern_bar("Monthly Efficiency (December)", dec_eff, force_red=is_behind)
     render_modern_bar(f"Time Elapsed (Day {now.day}/{days_in_month})", time_elapsed_pct, force_red=is_behind)
     if is_behind:
-        st.error(f"🚨 BEHIND PACE! Monthly efficiency ({dec_eff}%) < time elapsed ({time_elapsed_pct}%). Gap: -{time_elapsed_pct - dec_eff}%.")
+        st.error(f"🚨 BEHIND PACE! ({dec_eff}% vs {time_elapsed_pct}% elapsed)")
 
-    # --- MONTHLY OUTPUT COMMITMENTS WITH EDIT BUTTON ---
+    # --- COMPACT MONTHLY OUTPUT COMMITMENTS (MOBILE FRIENDLY) ---
     st.divider()
     st.subheader("🎯 Monthly Output Commitments")
     dec_m = data["months"]["December"]
     trackers = dec_m.setdefault("trackers", [])
 
     if trackers:
-        t_cols = st.columns(2)
         for idx, tr in enumerate(trackers):
-            with t_cols[idx % 2]:
-                cur_v = float(tr.get("current", 0))
-                tgt_v = max(float(tr.get("target", 1)), 0.01)
-                step_v = float(tr.get("step", 1))
-                unit = tr.get("unit", "unit")
-                pct = min(round((cur_v / tgt_v) * 100), 100)
+            cur_v = float(tr.get("current", 0))
+            tgt_v = max(float(tr.get("target", 1)), 0.01)
+            step_v = float(tr.get("step", 1))
+            unit = tr.get("unit", "unit")
+            pct = min(round((cur_v / tgt_v) * 100), 100)
 
-                st.markdown(f'<div class="kpi-card"><b>{tr["name"]}</b> &nbsp;•&nbsp; {cur_v:g} / {tgt_v:g} {unit} (<b>{pct}%</b>)</div>', unsafe_allow_html=True)
-                st.progress(pct / 100)
+            if pct >= 100:
+                bar_color = "#22c55e"
+                pace_html = '<span style="color:#4ade80;">🏆 Xong mục tiêu!</span>'
+            elif pct < time_elapsed_pct:
+                rem = max(0.0, tgt_v - cur_v)
+                per_day = rem / days_left
+                bar_color = "#ef4444"
+                pace_html = f'<span style="color:#fca5a5;">🔴 Cần {per_day:.1f} {unit}/ngày ({days_left}d left)</span>'
+            else:
+                bar_color = "#38bdf8"
+                pace_html = f'<span style="color:#7dd3fc;">🟢 Đúng nhịp ({pct}% vs {time_elapsed_pct}%)</span>'
 
-                if pct >= 100:
-                    st.success("✅ Completed monthly target!")
-                elif pct < time_elapsed_pct:
-                    rem = max(0.0, tgt_v - cur_v)
-                    per_day = rem / days_left
-                    st.error(f"⚠️ Behind pace: **Cần {per_day:.1f} {unit}/ngày** để kịp cuối tháng ({rem:g} {unit} / {days_left} days left)")
-                else:
-                    st.success(f"🟢 On track ({pct}% vs {time_elapsed_pct}% elapsed)")
+            card_html = (
+                f'<div class="compact-out-card">'
+                f'<div class="compact-out-top">'
+                f'<b>{tr["name"]}</b>'
+                f'<span style="color:#e2e8f0; white-space:nowrap;">{cur_v:g}/{tgt_v:g} {unit} (<b>{pct}%</b>)</span>'
+                f'</div>'
+                f'<div class="compact-out-bar-bg">'
+                f'<div class="compact-out-bar-fill" style="width:{pct}%; background:{bar_color};"></div>'
+                f'</div>'
+                f'<div class="compact-out-pace">{pace_html}</div>'
+                f'</div>'
+            )
+            st.markdown(card_html, unsafe_allow_html=True)
 
-                bc1, bc2, bc3 = st.columns([2.5, 0.8, 0.8])
-                if bc1.button(f"➕ +{step_v:g} {unit}", key=f"tr_inc_{idx}", use_container_width=True):
-                    tr["current"] = round(cur_v + step_v, 2)
-                    save_data(data)
-                    st.rerun()
-                if bc2.button("✏️", key=f"tr_edit_{idx}", use_container_width=True, help="Edit commitment"):
-                    st.session_state.editing_tracker_idx = None if st.session_state.editing_tracker_idx == idx else idx
-                    st.rerun()
-                if bc3.button("🗑️", key=f"tr_del_{idx}", use_container_width=True, help="Delete commitment"):
-                    trackers.pop(idx)
-                    if st.session_state.editing_tracker_idx == idx:
-                        st.session_state.editing_tracker_idx = None
-                    save_data(data)
-                    st.rerun()
-
-                # Inline Edit Form when Edit button clicked
+            bc1, bc2, bc3 = st.columns([3, 1, 1])
+            if bc1.button(f"+{step_v:g} {unit}", key=f"tr_inc_{idx}", use_container_width=True):
+                tr["current"] = round(cur_v + step_v, 2)
+                save_data(data)
+                st.rerun()
+            if bc2.button("✏️", key=f"tr_edit_{idx}", use_container_width=True):
+                st.session_state.editing_tracker_idx = None if st.session_state.editing_tracker_idx == idx else idx
+                st.rerun()
+            if bc3.button("🗑️", key=f"tr_del_{idx}", use_container_width=True):
+                trackers.pop(idx)
                 if st.session_state.editing_tracker_idx == idx:
-                    with st.form(f"edit_tracker_form_{idx}"):
-                        ec1, ec2 = st.columns(2)
-                        e_name = ec1.text_input("Name", value=tr.get("name", ""))
-                        e_unit = ec2.text_input("Unit", value=unit)
-                        ec3, ec4, ec5 = st.columns(3)
-                        e_cur = ec3.number_input("Current", min_value=0.0, value=cur_v, step=1.0)
-                        e_tgt = ec4.number_input("Target", min_value=1.0, value=tgt_v, step=1.0)
-                        e_step = ec5.number_input("Step", min_value=0.5, value=step_v, step=0.5)
-                        save_c, cancel_c = st.columns(2)
-                        if save_c.form_submit_button("💾 Save", type="primary"):
-                            trackers[idx] = {
-                                "name": e_name.strip() or tr["name"],
-                                "unit": e_unit.strip() or "unit",
-                                "current": float(e_cur),
-                                "target": float(e_tgt),
-                                "step": float(e_step)
-                            }
-                            st.session_state.editing_tracker_idx = None
-                            save_data(data)
-                            st.rerun()
-                        if cancel_c.form_submit_button("Cancel"):
-                            st.session_state.editing_tracker_idx = None
-                            st.rerun()
-    else:
-        st.caption("No output commitments yet. Add one below!")
+                    st.session_state.editing_tracker_idx = None
+                save_data(data)
+                st.rerun()
 
-    with st.expander("➕ Thêm mục tiêu tháng mới (Add New Output Commitment)", expanded=False):
+            if st.session_state.editing_tracker_idx == idx:
+                with st.form(f"edit_tracker_form_{idx}"):
+                    ec1, ec2 = st.columns(2)
+                    e_name = ec1.text_input("Name", value=tr.get("name", ""))
+                    e_unit = ec2.text_input("Unit", value=unit)
+                    ec3, ec4, ec5 = st.columns(3)
+                    e_cur = ec3.number_input("Current", min_value=0.0, value=cur_v, step=1.0)
+                    e_tgt = ec4.number_input("Target", min_value=1.0, value=tgt_v, step=1.0)
+                    e_step = ec5.number_input("Step", min_value=0.5, value=step_v, step=0.5)
+                    sc, cc = st.columns(2)
+                    if sc.form_submit_button("💾 Save", type="primary"):
+                        trackers[idx] = {
+                            "name": e_name.strip() or tr["name"],
+                            "unit": e_unit.strip() or "unit",
+                            "current": float(e_cur),
+                            "target": float(e_tgt),
+                            "step": float(e_step)
+                        }
+                        st.session_state.editing_tracker_idx = None
+                        save_data(data)
+                        st.rerun()
+                    if cc.form_submit_button("Cancel"):
+                        st.session_state.editing_tracker_idx = None
+                        st.rerun()
+    else:
+        st.caption("No output commitments yet.")
+
+    with st.expander("➕ Thêm mục tiêu tháng mới", expanded=False):
         with st.form("add_tracker_form", clear_on_submit=True):
             fc1, fc2 = st.columns(2)
-            t_name = fc1.text_input("Tên mục tiêu (Goal Name)", placeholder="e.g., Read Designing with Light")
-            t_unit = fc2.text_input("Đơn vị (Unit)", value="trang")
+            t_name = fc1.text_input("Tên mục tiêu", placeholder="e.g., Sách")
+            t_unit = fc2.text_input("Đơn vị", value="trang")
             fc3, fc4, fc5 = st.columns(3)
-            t_cur = fc3.number_input("Đã làm (Current)", min_value=0.0, value=0.0, step=1.0)
-            t_tgt = fc4.number_input("Mục tiêu tháng (Target)", min_value=1.0, value=100.0, step=1.0)
-            t_step = fc5.number_input("Bước cộng nhanh (Step)", min_value=0.5, value=10.0, step=0.5)
-            submitted = st.form_submit_button("Add Commitment", type="primary")
-            if submitted and t_name.strip():
-                trackers.append({
-                    "name": t_name.strip(),
-                    "unit": t_unit.strip() or "unit",
-                    "current": float(t_cur),
-                    "target": float(t_tgt),
-                    "step": float(t_step)
-                })
+            t_cur = fc3.number_input("Đã làm", min_value=0.0, value=0.0, step=1.0)
+            t_tgt = fc4.number_input("Mục tiêu", min_value=1.0, value=100.0, step=1.0)
+            t_step = fc5.number_input("Bước cộng", min_value=0.5, value=10.0, step=0.5)
+            if st.form_submit_button("Add Commitment", type="primary") and t_name.strip():
+                trackers.append({"name": t_name.strip(), "unit": t_unit.strip() or "unit", "current": float(t_cur), "target": float(t_tgt), "step": float(t_step)})
                 save_data(data)
-                st.success(f"Added '{t_name.strip()}'!")
                 st.rerun()
 
     # Weekly Comparison Table
     st.divider()
     st.subheader("📊 Weekly Performance & Verdict")
-    h_cols = st.columns([1.8, 1.3, 1.1, 1.0, 1.1, 1.1, 1.0, 1.6])
-    for c, h in zip(h_cols, ["Week", "Efficiency", "Verdict", "Productive Hrs", "Main Work", "Core Skills", "Side/Lab", "Comment"]):
-        c.markdown(f'<div class="week-row-header">{h}</div>', unsafe_allow_html=True)
-
     for w_name, days in data["weeks"].items():
         w_eff = calc_week_efficiency(days)
         w_totals, w_pcts = calc_week_tag_stats(days, include_sleep=False)
@@ -1584,12 +1648,10 @@ elif st.session_state.view == "month":
 
         st.markdown('<div class="normal-row-box">', unsafe_allow_html=True)
         cols = st.columns([1.8, 1.3, 1.1, 1.0, 1.1, 1.1, 1.0, 1.6])
-
         if cols[0].button(f"👉 {w_name}", key=f"m_open_{w_name}", use_container_width=True):
             st.session_state.selected_week = w_name
             st.session_state.view = "week"
             st.rerun()
-
         with cols[1]:
             render_modern_bar("", w_eff, compact=True)
         cols[2].markdown(get_weekly_verdict(w_eff), unsafe_allow_html=True)
@@ -1597,8 +1659,7 @@ elif st.session_state.view == "month":
         cols[4].markdown(f"<div class='wrapped-text'><b>{w_totals['Main Work']:.1f}h</b><br>({w_pcts['Main Work']}%)</div>", unsafe_allow_html=True)
         cols[5].markdown(f"<div class='wrapped-text'><b>{w_totals['Core Skills']:.1f}h</b><br>({w_pcts['Core Skills']}%)</div>", unsafe_allow_html=True)
         cols[6].markdown(f"<div class='wrapped-text'><b>{w_totals['Side Projects / Lab']:.1f}h</b><br>({w_pcts['Side Projects / Lab']}%)</div>", unsafe_allow_html=True)
-
-        new_w_cmt = cols[7].text_area("Comment", value=w_sum.get("comment", ""), key=f"m_cmt_{w_name}", height=60, label_visibility="collapsed", placeholder="Week comment...")
+        new_w_cmt = cols[7].text_area("Comment", value=w_sum.get("comment", ""), key=f"m_cmt_{w_name}", height=56, label_visibility="collapsed", placeholder="Week comment...")
         if new_w_cmt != w_sum.get("comment", ""):
             w_sum["comment"] = new_w_cmt
             save_data(data)
@@ -1608,7 +1669,6 @@ elif st.session_state.view == "month":
     st.divider()
     st.subheader("💰 Monthly Income, Expenses & Fixed Budget")
     all_days = get_all_days_sorted(data)
-
     total_inc = sum(calc_day_finance(d)[0] for _, _, d in all_days)
     total_exp = sum(calc_day_finance(d)[1] for _, _, d in all_days)
 
@@ -1647,7 +1707,7 @@ elif st.session_state.view == "month":
     with ch_c1:
         fig_exp = go.Figure(data=[go.Bar(x=exp_dates, y=exp_vals, marker_color=exp_colors, hovertext=exp_hovers, hoverinfo="x+text")])
         fig_exp.add_hline(y=new_limit, line_dash="dash", line_color="#facc15", annotation_text=f"Limit: {new_limit:,.0f}", annotation_font_color="#facc15")
-        fig_exp.update_layout(template="plotly_dark", title="Daily Expenses vs. Limit (VND)", height=310, margin=dict(l=15, r=15, t=42, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+        fig_exp.update_layout(template="plotly_dark", title="Daily Expenses vs. Limit (VND)", height=290, margin=dict(l=12, r=12, t=40, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
         st.plotly_chart(fig_exp, use_container_width=True)
 
     with ch_c2:
@@ -1658,7 +1718,7 @@ elif st.session_state.view == "month":
             text=[f"{v:,.0f}" for v in cat_df["Amount"]], textposition="outside",
             marker_color=["#38bdf8", "#a855f7", "#f59e0b", "#ef4444", "#22c55e", "#64748b"]
         )])
-        fig_cat.update_layout(template="plotly_dark", title=f"Expenses by Category (Total: {total_exp:,.0f} VND)", height=310, margin=dict(l=15, r=15, t=42, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+        fig_cat.update_layout(template="plotly_dark", title=f"Expenses by Category (Total: {total_exp:,.0f} VND)", height=290, margin=dict(l=12, r=12, t=40, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
         st.plotly_chart(fig_cat, use_container_width=True)
 
 # ==========================================
@@ -1680,7 +1740,7 @@ elif st.session_state.view == "week":
     with col_pie:
         pie_df = pd.DataFrame([{"Category": k, "Hours": round(v, 2)} for k, v in w_totals.items()])
         fig_pie = px.pie(pie_df, values="Hours", names="Category", hole=0.45, color="Category", title="Weekly Productive Time Distribution" if not include_sleep else "Weekly 24h Distribution")
-        fig_pie.update_layout(template="plotly_dark", height=280, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
+        fig_pie.update_layout(template="plotly_dark", height=270, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
         st.plotly_chart(fig_pie, use_container_width=True)
 
     with col_stat:
@@ -1717,10 +1777,10 @@ elif st.session_state.view == "week":
             d["day_type"] = new_dt
             changed_any = True
 
-        new_hp = cols[2].text_area("High Priority", value=d.get("high_priority", ""), key=f"w_hp_{w_name}_{i}", height=74, label_visibility="collapsed")
-        new_mp = cols[3].text_area("Medium", value=d.get("med_priority", ""), key=f"w_mp_{w_name}_{i}", height=74, label_visibility="collapsed")
-        new_lp = cols[4].text_area("Optional", value=d.get("low_priority", ""), key=f"w_lp_{w_name}_{i}", height=74, label_visibility="collapsed")
-        new_cmt = cols[5].text_area("Comments", value=d.get("comment", ""), key=f"w_cmt_{w_name}_{i}", height=74, label_visibility="collapsed")
+        new_hp = cols[2].text_area("High Priority", value=d.get("high_priority", ""), key=f"w_hp_{w_name}_{i}", height=70, label_visibility="collapsed")
+        new_mp = cols[3].text_area("Medium", value=d.get("med_priority", ""), key=f"w_mp_{w_name}_{i}", height=70, label_visibility="collapsed")
+        new_lp = cols[4].text_area("Optional", value=d.get("low_priority", ""), key=f"w_lp_{w_name}_{i}", height=70, label_visibility="collapsed")
+        new_cmt = cols[5].text_area("Comments", value=d.get("comment", ""), key=f"w_cmt_{w_name}_{i}", height=70, label_visibility="collapsed")
 
         if new_hp != d.get("high_priority", "") or new_mp != d.get("med_priority", "") or new_lp != d.get("low_priority", "") or new_cmt != d.get("comment", ""):
             d.update({"high_priority": new_hp, "med_priority": new_mp, "low_priority": new_lp, "comment": new_cmt})
@@ -1841,7 +1901,7 @@ elif st.session_state.view == "day":
     fig_day.update_layout(
         template="plotly_dark",
         title=f"Productive Hours vs. Target — {day['day']} {day['date']} (Sleep & Daily Life: {day_tag_totals['Sleep & Daily Life']:.1f}h)",
-        height=290, margin=dict(l=15, r=15, t=45, b=20),
+        height=280, margin=dict(l=12, r=12, t=42, b=18),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155")
     )
     st.plotly_chart(fig_day, use_container_width=True)
