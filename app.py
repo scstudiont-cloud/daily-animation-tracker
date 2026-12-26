@@ -8,7 +8,26 @@ import os
 import base64
 import copy
 import calendar
-from datetime import datetime, date
+from datetime import datetime, timezone, timedelta
+
+# --- TIMEZONE (GMT+7 / Asia/Ho_Chi_Minh) ---
+try:
+    from zoneinfo import ZoneInfo
+    VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+except Exception:
+    VN_TZ = timezone(timedelta(hours=7))
+
+def get_now_vn():
+    """Always returns current datetime in GMT+7 (Asia/Ho_Chi_Minh)."""
+    return datetime.now(VN_TZ)
+
+def get_today_str_vn():
+    """Returns DD/MM string for today in GMT+7."""
+    return get_now_vn().strftime("%d/%m")
+
+def get_today_iso_vn():
+    """Returns YYYY-MM-DD string for today in GMT+7."""
+    return get_now_vn().strftime("%Y-%m-%d")
 
 # --- PAGE CONFIG ---
 st.set_page_config(page_title="Animation & Life Tracker 2026", layout="wide", page_icon="🎯")
@@ -40,7 +59,6 @@ PRIORITY_OPTIONS = ["High Priority", "Medium Priority", "Optional"]
 PRIORITY_WEIGHTS = {"High Priority": 4, "Medium Priority": 2, "Optional": 1}
 DAY_TYPE_OPTIONS = ["Work Day", "Day Off", "Flexible Day"]
 MIN_HOUR_GATE = {"Work Day": 6.5, "Flexible Day": 3.0, "Day Off": 0.0}
-DEFAULT_TARGETS = {"Main Work": 6.5, "Core Skills": 1.5, "Side Projects / Lab": 0.5, "Input / Life": 0.5, "Sports & Fitness": 0.75}
 STREAK_THRESHOLD = 80
 
 # --- HELPERS ---
@@ -86,8 +104,19 @@ st.markdown("""
         background-color: #1e293b; border-radius: 999px;
         height: 10px; width: 100%; overflow: hidden; margin: 3px 0 6px 0;
     }
-    .modern-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .modern-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
     .pct-badge { font-weight: 700; font-size: 0.85rem; }
+
+    /* Sleek 5px bottom line loading bar inside Compact Row Cards */
+    .card-line-bg {
+        width: 100%; height: 5px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden; margin-top: 7px;
+    }
+    .card-line-fill {
+        height: 100%; border-radius: 999px;
+        transition: width 0.3s ease;
+    }
 
     /* Horizontal Grids that NEVER stack on mobile */
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px 0; }
@@ -103,7 +132,7 @@ st.markdown("""
     /* Cards */
     .today-card {
         background: linear-gradient(135deg, rgba(14, 116, 144, 0.28), rgba(18, 18, 22, 0.92));
-        border: 1.5px solid #38bdf8; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+        border: 1.5px solid #38bdf8; border-radius: 12px; padding: 11px 14px 10px 14px; margin-bottom: 8px;
     }
     .hero-month-card {
         background: rgba(18, 18, 22, 0.90);
@@ -113,7 +142,7 @@ st.markdown("""
     .compact-card {
         background: rgba(18, 18, 22, 0.86);
         border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px; padding: 9px 12px; margin-bottom: 6px;
+        border-radius: 10px; padding: 9px 12px 8px 12px; margin-bottom: 6px;
     }
     .compact-dim { opacity: 0.55; }
     .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -151,7 +180,6 @@ st.markdown("""
         border-radius: 8px; padding: 8px 12px; margin-bottom: 10px;
         font-size: 0.85rem; font-weight: 800; text-transform: uppercase; color: #f8fafc;
     }
-    /* Compact horizontal action buttons */
     .stButton > button {
         padding: 2px 8px !important;
         font-size: 12px !important;
@@ -172,18 +200,23 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-def get_bar_color(pct, force_red=False):
-    if force_red:
-        return "linear-gradient(90deg, #b91c1c, #ef4444)"
-    if pct >= 90:
-        return "linear-gradient(90deg, #16a34a, #4ade80)"
-    elif pct >= 50:
-        return "linear-gradient(90deg, #ca8a04, #facc15)"
+def get_modern_gradient(pct, force_red=False):
+    """Modern gradient thresholds: >=85% emerald/cyan, 50-84% warm amber, <50% red/coral."""
+    if force_red or pct < 50:
+        return "linear-gradient(90deg, #ef4444, #f87171)"
+    elif pct < 85:
+        return "linear-gradient(90deg, #f59e0b, #fbbf24)"
     else:
-        return "linear-gradient(90deg, #dc2626, #f87171)"
+        return "linear-gradient(90deg, #10b981, #34d399)"
+
+def render_card_line_html(pct, force_red=False):
+    """Returns HTML for sleek 5px bottom line loading bar."""
+    w = min(max(pct, 0), 100)
+    grad = get_modern_gradient(pct, force_red=force_red)
+    return f'<div class="card-line-bg"><div class="card-line-fill" style="width:{w}%; background:{grad};"></div></div>'
 
 def render_modern_bar(label, pct, compact=False, force_red=False, extra_badge=""):
-    color = get_bar_color(pct, force_red=force_red)
+    color = get_modern_gradient(pct, force_red=force_red)
     height = "7px" if compact else "10px"
     width = min(max(pct, 0), 100)
     lbl = f'<span style="font-size:0.82rem; color:#e2e8f0;">{label}</span>' if label else ""
@@ -344,7 +377,7 @@ def get_month_daily_expenses(data, month_name):
     return m
 
 def calc_streak_stats(data):
-    today_str = datetime.now().strftime("%d/%m")
+    today_str = get_today_str_vn()
     all_days = get_all_days_sorted(data)
     streaks, run = [], 0
     for _, _, d in all_days:
@@ -411,6 +444,8 @@ def render_mini_expense_map(daily_map, daily_limit, month_name):
     st.plotly_chart(fig, use_container_width=True, key=f"mini_exp_{month_name}")
 
 def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_min=0):
+    """Live countdown explicitly locked to GMT+7 (Asia/Ho_Chi_Minh)."""
+    pct_color = "#34d399" if ev_pct >= 85 else ("#fbbf24" if ev_pct >= 50 else "#f87171")
     html_code = f"""
     <div id="urgency-box" style="
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -418,7 +453,7 @@ def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_
         border: 1.5px solid #475569; background: #0f172a;">
       <div style="display:grid; grid-template-columns: 1.3fr 1fr 1fr; gap:6px; align-items:center; text-align:center;">
         <div>
-          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">⏳ To {bedtime_hour:02d}:{bedtime_min:02d}</div>
+          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">⏳ To {bedtime_hour:02d}:{bedtime_min:02d} (GMT+7)</div>
           <div id="countdown" style="font-size:20px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
         </div>
         <div>
@@ -427,17 +462,28 @@ def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_
         </div>
         <div>
           <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Efficiency</div>
-          <div style="font-size:18px; font-weight:800; color:{'#4ade80' if ev_pct>=90 else ('#facc15' if ev_pct>=50 else '#f87171')};">{ev_pct}%</div>
+          <div style="font-size:18px; font-weight:800; color:{pct_color};">{ev_pct}%</div>
         </div>
       </div>
       <div id="pressure-line" style="font-size:11px; text-align:center; margin-top:4px; opacity:0.9;">Calculating...</div>
     </div>
     <script>
       const workLeft = {work_left_hours:.4f};
-      const bedH = {bedtime_hour}; const bedM = {bedtime_min};
+      const bedH = {bedtime_hour};
+      const bedM = {bedtime_min};
+
+      function getNowGMT7() {{
+        const now = new Date();
+        // Shift UTC epoch by +7 hours so UTC getters represent exact GMT+7 clock
+        return new Date(now.getTime() + 7 * 3600 * 1000);
+      }}
+
       function tick() {{
-        const now = new Date(); const bed = new Date(); bed.setHours(bedH, bedM, 0, 0);
-        const diff = Math.floor((bed - now) / 1000);
+        const vn = getNowGMT7();
+        const curSec = vn.getUTCHours() * 3600 + vn.getUTCMinutes() * 60 + vn.getUTCSeconds();
+        const bedSec = bedH * 3600 + bedM * 60;
+        const diff = bedSec - curSec;
+
         const box = document.getElementById('urgency-box');
         const cd = document.getElementById('countdown');
         const pl = document.getElementById('pressure-line');
@@ -607,12 +653,16 @@ if "editing_tracker_idx" not in st.session_state:
 
 data = ensure_schema(st.session_state.data)
 st.session_state.data = data
-today_str = datetime.now().strftime("%d/%m")
+
+# GMT+7 current date everywhere
+now_vn = get_now_vn()
+today_str = get_today_str_vn()
 streak_info = calc_streak_stats(data)
 
 # --- SIDEBAR ---
 with st.sidebar:
     st.title("⚙️ Controls")
+    st.caption(f"🕒 GMT+7: {now_vn.strftime('%d/%m/%Y %H:%M')}")
     show_goal = st.toggle("Show monthly goal", value=True)
     st.divider()
     if st.button("🏠 Home (Action First)", use_container_width=True):
@@ -630,13 +680,13 @@ with st.sidebar:
         tw, ti, td = find_today_entry(data, today_str)
         if td is not None:
             td.setdefault("task_items", []).append(make_task("Pomodoro Focus", "High Priority", "Main Work", 0.5, done=True))
-            save_data(data); st.success(f"+0.5h logged to {td['date']}"); st.rerun()
+            save_data(data); st.success(f"+0.5h logged to {td['date']} (GMT+7)"); st.rerun()
 
     st.divider()
     st.subheader("💾 Backup & Restore")
     st.download_button(
         "⬇️ Export JSON", data=json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"),
-        file_name=f"life_tracker_backup_{date.today().isoformat()}.json", mime="application/json", use_container_width=True
+        file_name=f"life_tracker_backup_{get_today_iso_vn()}.json", mime="application/json", use_container_width=True
     )
     rf = st.file_uploader("⬆️ Import JSON", type=["json"], key="restore_json")
     if rf is not None and st.button("Confirm Restore", use_container_width=True, type="primary"):
@@ -672,16 +722,18 @@ if st.session_state.view == "home":
     # 1. Heatmap tháng hiện tại
     render_heatmap(data, "December Heatmap")
 
-    # 2. Today Quick Card
+    # 2. Today Quick Card with sleek bottom Line Loading %
     tw, ti, td = find_today_entry(data, today_str)
     if td is not None:
         ev_t = evaluate_day(td)
         st.markdown(
             f'<div class="today-card">'
             f'<div class="flex-between">'
-            f'<div><div class="stat-label" style="color:#7dd3fc;">TODAY • {td["day"]} {td["date"]}</div>'
+            f'<div><div class="stat-label" style="color:#7dd3fc;">TODAY (GMT+7) • {td["day"]} {td["date"]}</div>'
             f'<div style="font-size:1.3rem; font-weight:800;">{ev_t["pct"]}% &nbsp;<span style="font-size:0.82rem; font-weight:500; color:#cbd5e1;">({ev_t["done_tasks"]}/{ev_t["total_tasks"]} tasks • {ev_t["work_left_hours"]:.1f}h left)</span></div></div>'
-            f'</div></div>',
+            f'</div>'
+            f'{render_card_line_html(ev_t["pct"])}'
+            f'</div>',
             unsafe_allow_html=True
         )
         if st.button("🚀 Go to Today's Day Details", use_container_width=True, type="primary"):
@@ -690,7 +742,7 @@ if st.session_state.view == "home":
             st.session_state.view = "day"
             st.rerun()
 
-    # 3. 3 Streak Metrics ALWAYS on 1 horizontal row (CSS Grid)
+    # 3. 3 Streak Metrics on 1 horizontal row (CSS Grid)
     st.markdown(
         f'<div class="grid-3">'
         f'<div class="stat-tile"><div class="stat-label">🔥 Current</div><div class="stat-val">{streak_info["current"]}d</div></div>'
@@ -723,7 +775,6 @@ if st.session_state.view == "home":
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # Whole Year Overview collapsed inside Expander
     with st.expander("📅 Xem tổng quan cả năm", expanded=False):
         w_list, mw_l, sk_l, ex_l, in_l, inc_l, exp_l = [], [], [], [], [], [], []
         for mn in MONTH_NAMES:
@@ -757,7 +808,7 @@ if st.session_state.view == "home":
             me_total = sum(get_month_daily_expenses(data, mn).values())
             dim = " compact-dim" if (ms == 0 and me_total == 0) else ""
             st.markdown(
-                f'<div class="compact-card{dim}"><div class="flex-between"><b>{mn}</b><span>{ms}% • {me_total:,.0f} ₫</span></div></div>',
+                f'<div class="compact-card{dim}"><div class="flex-between"><b>{mn}</b><span>{ms}% • {me_total:,.0f} ₫</span></div>{render_card_line_html(ms)}</div>',
                 unsafe_allow_html=True
             )
 
@@ -770,7 +821,7 @@ elif st.session_state.view == "month":
     if show_goal:
         st.markdown(f'<div class="goal-banner">🎯 {data["monthly_goal"].upper()}</div>', unsafe_allow_html=True)
 
-    # 1. WEEKLY & VERDICT (Compact Row Cards)
+    # 1. WEEKLY & VERDICT (Compact Row Cards WITH bottom Line Loading %)
     st.subheader("📊 Weekly & Verdict")
     for w_name, days in data["weeks"].items():
         w_eff = calc_week_efficiency(days)
@@ -785,7 +836,9 @@ elif st.session_state.view == "month":
             f'<div class="flex-between" style="font-size:12px; color:#cbd5e1; margin-top:4px;">'
             f'<span>⏱️ Productive: <b>{prod_hrs}h</b></span>'
             f'<span>Efficiency: <b>{w_eff}%</b></span>'
-            f'</div></div>',
+            f'</div>'
+            f'{render_card_line_html(w_eff)}'
+            f'</div>',
             unsafe_allow_html=True
         )
         if st.button(f"Open {w_name}", key=f"m_open_{w_name}", use_container_width=True):
@@ -852,13 +905,12 @@ elif st.session_state.view == "month":
     fig_cat.update_layout(template="plotly_dark", title="Expenses by Category", height=230, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
     st.plotly_chart(fig_cat, use_container_width=True)
 
-    # 3. MONTHLY OUTPUT COMMITMENTS (Compact Card + 1-row buttons)
+    # 3. MONTHLY OUTPUT COMMITMENTS (GMT+7 time elapsed)
     st.divider()
     st.subheader("🎯 Monthly Output Commitments")
-    now = datetime.now()
-    days_in_month = calendar.monthrange(now.year, now.month)[1]
-    time_elapsed_pct = round((now.day / days_in_month) * 100) if now.month == 12 else 100
-    days_left = max(1, days_in_month - now.day) if now.month == 12 else 1
+    days_in_month = calendar.monthrange(now_vn.year, now_vn.month)[1]
+    time_elapsed_pct = round((now_vn.day / days_in_month) * 100) if now_vn.month == 12 else 100
+    days_left = max(1, days_in_month - now_vn.day) if now_vn.month == 12 else 1
     trackers = data["months"]["December"].setdefault("trackers", [])
 
     for idx, tr in enumerate(trackers):
@@ -868,18 +920,19 @@ elif st.session_state.view == "month":
         unit = tr.get("unit", "unit")
         pct = min(round((cur_v / tgt_v) * 100), 100)
         if pct >= 100:
-            bcol, phtml = "#22c55e", '<span style="color:#4ade80;">🏆 Xong</span>'
+            phtml = '<span style="color:#4ade80;">🏆 Xong</span>'
         elif pct < time_elapsed_pct:
             per_d = max(0.0, tgt_v - cur_v) / days_left
-            bcol, phtml = "#ef4444", f'<span style="color:#fca5a5;">🔴 Cần {per_d:.1f} {unit}/ngày</span>'
+            phtml = f'<span style="color:#fca5a5;">🔴 Cần {per_d:.1f} {unit}/ngày</span>'
         else:
-            bcol, phtml = "#38bdf8", f'<span style="color:#7dd3fc;">🟢 Đúng nhịp</span>'
+            phtml = f'<span style="color:#7dd3fc;">🟢 Đúng nhịp</span>'
 
         st.markdown(
             f'<div class="compact-card">'
             f'<div class="flex-between" style="font-size:0.86rem;"><b>{tr["name"]}</b><span>{cur_v:g}/{tgt_v:g} {unit} (<b>{pct}%</b>)</span></div>'
-            f'<div style="background:#1e293b; border-radius:999px; height:6px; margin:5px 0;"><div style="height:100%; width:{pct}%; background:{bcol}; border-radius:999px;"></div></div>'
-            f'<div style="font-size:11px;">{phtml}</div></div>',
+            f'<div style="font-size:11px; margin-top:2px;">{phtml}</div>'
+            f'{render_card_line_html(pct, force_red=(pct < time_elapsed_pct and pct < 100))}'
+            f'</div>',
             unsafe_allow_html=True
         )
         b1, b2, b3 = st.columns([3, 1, 1])
@@ -915,7 +968,7 @@ elif st.session_state.view == "month":
                 save_data(data); st.rerun()
 
 # ==========================================
-# 3. WEEK VIEW (MOBILE COMPACT ROWS)
+# 3. WEEK VIEW (COMPACT ROW CARDS WITH BOTTOM LINE LOADING %)
 # ==========================================
 elif st.session_state.view == "week":
     w_name = st.session_state.selected_week
@@ -943,9 +996,11 @@ elif st.session_state.view == "week":
         st.markdown(
             f'<div class="compact-card" style="{border}">'
             f'<div class="flex-between">'
-            f'<div><b>{"⭐ " if is_today else ""}{d["day"]} {d["date"]}</b> &nbsp;{get_day_type_badge(dt)}</div>'
+            f'<div><b>{"⭐ TODAY " if is_today else ""}{d["day"]} {d["date"]}</b> &nbsp;{get_day_type_badge(dt)}</div>'
             f'<div style="font-size:12px;"><b>{ev["logged_work_hours"]:.1f}/{ev["target_hours"]:.1f}h</b> • <b>{ev["pct"]}%</b>{fail_txt}</div>'
-            f'</div></div>',
+            f'</div>'
+            f'{render_card_line_html(ev["pct"], force_red=ev["failed_high"])}'
+            f'</div>',
             unsafe_allow_html=True
         )
         if st.button(f"Open {d['day']} {d['date']}", key=f"wk_d_{i}", use_container_width=True):
@@ -961,7 +1016,7 @@ elif st.session_state.view == "week":
         st.plotly_chart(fig_p, use_container_width=True)
 
 # ==========================================
-# 4. DAY DETAILS (CLOCK + KPI STRIP -> CHECKLIST)
+# 4. DAY DETAILS (GMT+7 CLOCK -> CHECKLIST)
 # ==========================================
 elif st.session_state.view == "day":
     w_name = st.session_state.selected_week
@@ -984,7 +1039,6 @@ elif st.session_state.view == "day":
         if refl != day.get("reflection", ""):
             day["reflection"] = refl; save_data(data)
 
-    # Checklist right under clock
     st.subheader("✅ Tasks")
     task_df = pd.DataFrame(day.get("task_items", []))
     if task_df.empty:
