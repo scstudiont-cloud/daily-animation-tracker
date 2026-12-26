@@ -7,6 +7,7 @@ import json
 import os
 import base64
 import copy
+import calendar
 from datetime import datetime, date
 
 # --- PAGE CONFIG ---
@@ -16,21 +17,56 @@ DATA_FILE = "tracker_data.json"
 BG_FILE = "custom_bg.img"
 
 TAG_OPTIONS = [
-    "Skills & Knowledge",
     "Main Work",
+    "Core Skills",
+    "Side Projects / Lab",
+    "Input / Life",
     "Sports & Fitness",
     "Sleep & Daily Life"
 ]
 
-PRODUCTIVE_TAGS = ["Skills & Knowledge", "Main Work", "Sports & Fitness"]
+PRODUCTIVE_TAGS = ["Main Work", "Core Skills", "Side Projects / Lab", "Input / Life", "Sports & Fitness"]
+PILLAR_TAGS = ["Main Work", "Core Skills", "Side Projects / Lab", "Input / Life"]
+PILLAR_WEIGHTS = {
+    "Main Work": 0.45,
+    "Core Skills": 0.30,
+    "Side Projects / Lab": 0.15,
+    "Input / Life": 0.10
+}
+
+EXPENSE_CATEGORIES = [
+    "Food and Utilities",
+    "Clothes",
+    "Rent",
+    "Bill (Electric, Water)",
+    "Leisure",
+    "Other"
+]
+
 PRIORITY_OPTIONS = ["High Priority", "Medium Priority", "Optional"]
 PRIORITY_WEIGHTS = {"High Priority": 4, "Medium Priority": 2, "Optional": 1}
 DAY_TYPE_OPTIONS = ["Work Day", "Day Off", "Flexible Day"]
 
-# Strict Minimum Hour Gate thresholds per Day Type
 MIN_HOUR_GATE = {"Work Day": 6.5, "Flexible Day": 3.0, "Day Off": 0.0}
-DEFAULT_TARGETS = {"Main Work": 6.5, "Skills & Knowledge": 1.5, "Sports & Fitness": 0.75}
+DEFAULT_TARGETS = {
+    "Main Work": 6.5,
+    "Core Skills": 1.5,
+    "Side Projects / Lab": 0.5,
+    "Input / Life": 0.5,
+    "Sports & Fitness": 0.75
+}
 STREAK_THRESHOLD = 80
+
+# --- TAG MIGRATION HELPER ---
+def normalize_tag(tag):
+    mapping = {
+        "Skills & Knowledge": "Core Skills",
+        "Skills": "Core Skills",
+        "Expansion": "Side Projects / Lab",
+        "World Knowledge": "Input / Life",
+        "World": "Input / Life",
+    }
+    return mapping.get(tag, tag if tag in TAG_OPTIONS else "Main Work")
 
 # --- BACKGROUND HELPERS ---
 def get_base64_bg(file_bytes):
@@ -129,11 +165,21 @@ st.markdown("""
     }
     .wrapped-text { white-space: pre-wrap; word-wrap: break-word; font-size: 0.88rem; line-height: 1.4; }
     .kpi-card {
-        background: rgba(15, 23, 42, 0.78);
+        background: rgba(15, 23, 42, 0.82);
         border: 1px solid #334155;
         border-radius: 10px;
         padding: 12px 14px;
         margin-bottom: 10px;
+    }
+    .fire-banner {
+        background: linear-gradient(90deg, rgba(234,88,12,0.28), rgba(220,38,38,0.28));
+        border: 1px solid #f97316;
+        border-radius: 10px;
+        padding: 8px 14px;
+        color: #fdba74;
+        font-weight: 800;
+        text-align: center;
+        margin-top: 6px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -176,14 +222,8 @@ def get_weekly_verdict(pct):
     else:
         return '<span class="status-badge verdict-FAILED">FAILED</span>'
 
-# --- STRICT EVALUATION, STREAK & HOUR CALCULATIONS ---
+# --- STRICT EVALUATION, AUTO ROLL-UP & STREAK ---
 def evaluate_day(day):
-    """
-    Returns dict with:
-      pct (capped at 70 if below minimum hour gate),
-      raw_pct, failed_high (bool), gate_locked (bool),
-      done_tasks, total_tasks, logged_work_hours, target_hours
-    """
     items = day.get("task_items", [])
     dtype = day.get("day_type", "Work Day")
     target_h = MIN_HOUR_GATE.get(dtype, 6.5)
@@ -191,7 +231,8 @@ def evaluate_day(day):
     if not items:
         return {
             "pct": 0, "raw_pct": 0, "failed_high": False, "gate_locked": False,
-            "done_tasks": 0, "total_tasks": 0, "logged_work_hours": 0.0, "target_hours": target_h
+            "done_tasks": 0, "total_tasks": 0, "logged_work_hours": 0.0,
+            "work_left_hours": 0.0, "target_hours": target_h
         }
 
     total_w = sum(PRIORITY_WEIGHTS.get(it.get("priority", "Optional"), 1) for it in items)
@@ -204,19 +245,24 @@ def evaluate_day(day):
     done_tasks = sum(1 for it in items if it.get("done", False))
     total_tasks = len(items)
 
-    # Check if any High Priority task is incomplete
     has_incomplete_high = any(
         it.get("priority") == "High Priority" and not it.get("done", False)
         for it in items
     )
 
-    # Logged productive hours (exclude Sleep & Daily Life)
+    # Productive hours already logged
     logged_productive = round(sum(
         float(it.get("hours", 0.0))
-        for it in items if it.get("tag", "Main Work") != "Sleep & Daily Life"
+        for it in items if normalize_tag(it.get("tag", "Main Work")) != "Sleep & Daily Life"
     ), 2)
 
-    # Minimum Hour Gate: if Work/Flexible Day doesn't hit minimum hours, lock ceiling at 70%
+    # NEW RULE: Work Left Today = total hours of tasks NOT done yet
+    work_left_hours = round(sum(
+        float(it.get("hours", 0.0))
+        for it in items
+        if not it.get("done", False) and normalize_tag(it.get("tag", "Main Work")) != "Sleep & Daily Life"
+    ), 2)
+
     gate_locked = (dtype != "Day Off") and (logged_productive < target_h)
     final_pct = min(raw_pct, 70) if gate_locked else raw_pct
 
@@ -228,19 +274,50 @@ def evaluate_day(day):
         "done_tasks": done_tasks,
         "total_tasks": total_tasks,
         "logged_work_hours": logged_productive,
+        "work_left_hours": work_left_hours,
         "target_hours": target_h
     }
 
 def calc_day_hours_by_tag(day):
     totals = {t: 0.0 for t in TAG_OPTIONS}
     for it in day.get("task_items", []):
-        tag = it.get("tag", "Main Work")
+        tag = normalize_tag(it.get("tag", "Main Work"))
         hrs = float(it.get("hours", 0.0))
         if tag in totals and tag != "Sleep & Daily Life":
             totals[tag] += hrs
     used_other = sum(totals[t] for t in PRODUCTIVE_TAGS)
     totals["Sleep & Daily Life"] = round(max(24.0 - used_other, 0.0), 2)
     return totals
+
+def calc_month_pillar_actuals(data):
+    """Auto Roll-up: sums hours ONLY from tasks marked Done across all days in the active month."""
+    totals = {p: 0.0 for p in PILLAR_TAGS}
+    for days in data.get("weeks", {}).values():
+        for d in days:
+            for it in d.get("task_items", []):
+                if it.get("done", False):
+                    t = normalize_tag(it.get("tag", "Main Work"))
+                    if t in totals:
+                        totals[t] += float(it.get("hours", 0.0))
+    return {p: round(v, 2) for p, v in totals.items()}
+
+def calc_weighted_month_score(actuals, m_info):
+    """Returns (weighted_pct, pillar_pcts_dict, weakest_pillar_name)."""
+    key_map = {
+        "Main Work": "work_target",
+        "Core Skills": "skills_target",
+        "Side Projects / Lab": "exp_target",
+        "Input / Life": "world_target"
+    }
+    pcts = {}
+    weighted_sum = 0.0
+    for p in PILLAR_TAGS:
+        target = float(m_info.get(key_map[p], 1.0)) or 1.0
+        pct = min(round((actuals.get(p, 0.0) / target) * 100), 100)
+        pcts[p] = pct
+        weighted_sum += pct * PILLAR_WEIGHTS[p]
+    weakest = min(pcts, key=pcts.get)
+    return round(weighted_sum), pcts, weakest
 
 def calc_week_efficiency(days):
     total_w = 0.0
@@ -273,6 +350,18 @@ def calc_day_finance(day):
     expense = sum(float(t.get("amount", 0.0)) for t in txs if t.get("type") == "Expense")
     return income, expense, income - expense
 
+def calc_month_expense_by_category(data):
+    totals = {c: 0.0 for c in EXPENSE_CATEGORIES}
+    for days in data.get("weeks", {}).values():
+        for d in days:
+            for t in d.get("transactions", []):
+                if t.get("type") == "Expense":
+                    cat = t.get("category", "Other")
+                    if cat not in totals:
+                        cat = "Other"
+                    totals[cat] += float(t.get("amount", 0.0))
+    return totals
+
 def get_all_days_sorted(data):
     all_days = []
     for w_name, days in data["weeks"].items():
@@ -280,25 +369,45 @@ def get_all_days_sorted(data):
             all_days.append((w_name, idx, d))
     return all_days
 
-def calc_streak(data):
-    """Counts consecutive non-Day-Off days up to today meeting STREAK_THRESHOLD & not failed."""
+def calc_streak_stats(data):
+    """Returns dict: current, longest, shortest (among non-zero streaks)."""
     today_str = datetime.now().strftime("%d/%m")
     all_days = get_all_days_sorted(data)
-    streak = 0
+
+    # Calculate all completed streaks
+    streaks = []
+    run = 0
+    for _, _, d in all_days:
+        if d.get("day_type") == "Day Off":
+            continue
+        ev = evaluate_day(d)
+        if ev["pct"] >= STREAK_THRESHOLD and not ev["failed_high"]:
+            run += 1
+        else:
+            if run > 0:
+                streaks.append(run)
+                run = 0
+    if run > 0:
+        streaks.append(run)
+
+    # Current streak up to today
+    current = 0
     for _, _, d in reversed(all_days):
         if d.get("day_type") == "Day Off":
             continue
         ev = evaluate_day(d)
-        # Stop counting from future days with 0 logged activity
         if d["date"] > today_str and ev["pct"] == 0:
             continue
         if ev["pct"] >= STREAK_THRESHOLD and not ev["failed_high"]:
-            streak += 1
+            current += 1
         else:
             break
-    return streak
 
-# --- HTML/JS COMPONENTS: LIVE URGENCY CLOCK & SIDEBAR POMODORO ---
+    longest = max(streaks) if streaks else 0
+    shortest = min(streaks) if streaks else 0
+    return {"current": current, "longest": longest, "shortest": shortest}
+
+# --- HTML/JS COMPONENTS ---
 def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
     html_code = f"""
     <div id="urgency-box" style="
@@ -313,7 +422,7 @@ def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
           <div id="countdown" style="font-size:32px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
         </div>
         <div style="text-align:center;">
-          <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">Work Left Today</div>
+          <div style="font-size:12px; text-transform:uppercase; letter-spacing:1px; opacity:0.85;">Work Left Today (Unchecked)</div>
           <div style="font-size:26px; font-weight:800;">{work_left_hours:.2f}h</div>
         </div>
         <div style="text-align:right;">
@@ -349,7 +458,7 @@ def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
             box.style.background = "#052e16";
             box.style.borderColor = "#22c55e";
             pt.textContent = "DONE";
-            bt.textContent = "Target met. Go to sleep!";
+            bt.textContent = "All tasks checked. Go to sleep!";
           }}
           return;
         }}
@@ -367,7 +476,7 @@ def render_live_urgency_clock(work_left_hours, bedtime_hour=23, bedtime_min=0):
         if (workLeft <= 0) {{
           box.style.background = "#052e16";
           box.style.borderColor = "#22c55e";
-          bt.textContent = "Daily target completed!";
+          bt.textContent = "All tasks completed!";
         }} else if (ratio >= 100) {{
           box.style.background = "#450a0a";
           box.style.borderColor = "#ef4444";
@@ -473,10 +582,10 @@ def render_heatmap(data, title="Activity & Discipline Heatmap (2026)"):
         text=[texts], hoverinfo="text",
         zmin=-1, zmax=100,
         colorscale=[
-            [0.0, "#1e293b"],   # Day Off
-            [0.01, "#991b1b"],  # <50% Red
-            [0.50, "#eab308"],  # 50-89% Yellow
-            [0.90, "#15803d"],  # >=90% Dark Green
+            [0.0, "#1e293b"],
+            [0.01, "#991b1b"],
+            [0.50, "#eab308"],
+            [0.90, "#15803d"],
             [1.0, "#22c55e"]
         ],
         showscale=False, xgap=4, ygap=4
@@ -492,43 +601,51 @@ def render_heatmap(data, title="Activity & Discipline Heatmap (2026)"):
 
 # --- DEFAULT DATA ---
 def make_task(name, priority, tag, hours=0.0, done=False):
-    return {"name": name, "priority": priority, "tag": tag, "hours": float(hours), "done": done}
+    return {"name": name, "priority": priority, "tag": normalize_tag(tag), "hours": float(hours), "done": done}
 
 DEFAULT_MONTHS = {
     f"Month {m}": {
         "efficiency": 0,
-        "skills": "", "skills_target": 40.0, "skills_actual": 0.0,
-        "world_knowledge": "", "world_target": 15.0, "world_actual": 0.0,
-        "expansion": "", "exp_target": 15.0, "exp_actual": 0.0,
-        "main_work": "", "work_target": 140.0, "work_actual": 0.0,
+        "skills": "", "skills_target": 30.0,
+        "world_knowledge": "", "world_target": 10.0,
+        "expansion": "", "exp_target": 10.0,
+        "main_work": "", "work_target": 100.0,
+        "trackers": []
     } for m in range(1, 13)
 }
 
 DEFAULT_MONTHS["Month 12"].update({
     "skills": "Animation expressions, appealing poses, study animator files, high mixbelt.",
     "skills_target": 30.0,
-    "world_knowledge": "World geography & culture reading.",
+    "world_knowledge": "Reading, input & life balance.",
     "world_target": 8.0,
-    "expansion": "Entertainment ideas, Claude for Maya/Python pipeline, dance.",
+    "expansion": "Side projects, Claude for Maya/Python pipeline, dance.",
     "exp_target": 12.0,
     "main_work": "Maintain 6.5h/day with 3-min thumbnails & A/B poses.",
     "work_target": 65.0,
+    "trackers": [
+        {"name": "Read Book", "unit": "trang", "current": 0, "target": 200, "step": 15},
+        {"name": "Running", "unit": "km", "current": 0, "target": 40, "step": 5},
+        {"name": "Pose / Facial Studies", "unit": "bài", "current": 0, "target": 25, "step": 1},
+        {"name": "French Lessons", "unit": "bài", "current": 0, "target": 15, "step": 1}
+    ]
 })
 
 DEFAULT_DATA = {
     "monthly_goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5 hours (23:00 - 06:30), keep up dance/running & vocal training (mixbelt).",
     "standard_work_hours": 6.5,
     "daily_expense_limit": 200000,
+    "fixed_budget": 10000000,
     "bg_url": "",
     "bg_opacity": 0.82,
     "months": DEFAULT_MONTHS,
     "week_summaries": {
         "Week 1 (Dec 20 - Dec 26, 2026)": {
-            "overview": "Break the ice: Practice animation facial expressions, basic appealing poses (curves, silhouette, asymmetry), and start noting entertainment ideas.",
+            "overview": "Break the ice: Practice animation facial expressions, basic appealing poses, and note entertainment ideas.",
             "achieved": "", "comment": ""
         },
         "Week 2 (Dec 27 - Dec 31, 2026)": {
-            "overview": "Year-end push: Appealing poses in motion (3s blocking), combining entertainment ideas with deeper facial acting.",
+            "overview": "Year-end push: Appealing poses in motion (3s blocking) with deeper facial acting.",
             "achieved": "", "comment": ""
         }
     },
@@ -537,73 +654,73 @@ DEFAULT_DATA = {
             {
                 "date": "20/12", "day": "Sun", "day_type": "Flexible Day",
                 "high_priority": "Setup familiar rig + gather facial expression & appealing pose references.",
-                "med_priority": "Jot down 3 quick entertainment ideas, clean up Maya workspace.",
-                "low_priority": "Light jog / walk + walk the dog, gentle breathwork.",
+                "med_priority": "Jot down 3 quick entertainment ideas.",
+                "low_priority": "Light jog / walk + walk the dog.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Setup rig & gather expression refs", "High Priority", "Skills & Knowledge", 1.0),
-                    make_task("Write 3 quick entertainment ideas", "Medium Priority", "Skills & Knowledge", 0.5),
+                    make_task("Setup rig & gather expression refs", "High Priority", "Core Skills", 1.0),
+                    make_task("Write 3 quick entertainment ideas", "Medium Priority", "Side Projects / Lab", 0.5),
                     make_task("Light jog / walk + walk the dog", "Optional", "Sports & Fitness", 0.75),
-                    make_task("Gentle breathwork", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Gentle breathwork", "Optional", "Core Skills", 0.5)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "21/12", "day": "Mon", "day_type": "Work Day",
-                "high_priority": "Appealing poses (copy 3 poses: big shapes, line of action, silhouette) + Main work.",
-                "med_priority": "Dance (45m: 8-16 count combo, weight shift) + Breath support & chest-mix bridge.",
-                "low_priority": "Write 1 short entertainment idea before bed.",
+                "high_priority": "Appealing poses (copy 3 poses) + Main work.",
+                "med_priority": "Dance + Breath support.",
+                "low_priority": "1 entertainment idea.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Copy 3 appealing poses in Maya", "High Priority", "Skills & Knowledge", 1.5),
-                    make_task("Main work (morning & afternoon)", "High Priority", "Main Work", 6.5),
+                    make_task("Copy 3 appealing poses in Maya", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5),
                     make_task("Dance 8-16 count combo", "Medium Priority", "Sports & Fitness", 0.75),
-                    make_task("Breath support & chest-mix bridge", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Write 1 short entertainment idea", "Optional", "Skills & Knowledge", 0.25)
+                    make_task("Breath support & chest-mix bridge", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Write 1 short entertainment idea", "Optional", "Side Projects / Lab", 0.25)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "22/12", "day": "Tue", "day_type": "Work Day",
-                "high_priority": "Facial expression study (dissect another animator's file: head tilt, hands, eyes) + Main work.",
-                "med_priority": "5km run + Sing 1-2 short choruses (bright twang).",
-                "low_priority": "Claude (30m): Break down notes checklist / optimize Maya script.",
+                "high_priority": "Dissect animator's file + Main work.",
+                "med_priority": "5km run + Vocals.",
+                "low_priority": "Claude (30m).",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Dissect another animator's file (face & hands)", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Dissect another animator's file", "High Priority", "Core Skills", 1.5),
                     make_task("Main work", "High Priority", "Main Work", 6.5),
                     make_task("5km run", "Medium Priority", "Sports & Fitness", 0.5),
-                    make_task("Sing short choruses (twang)", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Learn Claude for pipeline tasks", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Sing short choruses (twang)", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Learn Claude for pipeline tasks", "Optional", "Side Projects / Lab", 0.5)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "23/12", "day": "Wed", "day_type": "Work Day",
-                "high_priority": "Facial expression study (4 asymmetric expressions in Maya) + Main work.",
-                "med_priority": "Dance (45m: polish Mon combo) + High mixbelt practice.",
-                "low_priority": "Save 4 expression screenshots to ref library.",
+                "high_priority": "4 asymmetric expressions in Maya + Main work.",
+                "med_priority": "Dance + High mixbelt.",
+                "low_priority": "Save screenshots to ref library.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Create 4 asymmetric expressions in Maya", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Create 4 asymmetric expressions", "High Priority", "Core Skills", 1.5),
                     make_task("Main work", "High Priority", "Main Work", 6.5),
                     make_task("Dance (polish Mon combo)", "Medium Priority", "Sports & Fitness", 0.75),
-                    make_task("High mixbelt vocal practice", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Save screenshots to ref library", "Optional", "Skills & Knowledge", 0.25)
+                    make_task("High mixbelt vocal practice", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Save screenshots to ref library", "Optional", "Input / Life", 0.25)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "24/12", "day": "Thu", "day_type": "Flexible Day",
-                "high_priority": "Appealing poses (C-curve, S-curve) + Shortened main work.",
+                "high_priority": "Appealing poses + Shortened main work.",
                 "med_priority": "Early relaxing walk.",
-                "low_priority": "Sing for fun / finish early for Christmas Eve.",
+                "low_priority": "Sing for fun.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Appealing poses (C-curve, S-curve)", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Appealing poses (C-curve, S-curve)", "High Priority", "Core Skills", 1.5),
                     make_task("Main work (shortened)", "High Priority", "Main Work", 5.5),
                     make_task("Relaxing walk", "Medium Priority", "Sports & Fitness", 0.5),
-                    make_task("Casual singing for Christmas Eve", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Casual singing for Christmas Eve", "Optional", "Input / Life", 0.5)
                 ],
                 "efficiency_note": ""
             },
@@ -611,7 +728,7 @@ DEFAULT_DATA = {
                 "date": "25/12", "day": "Fri", "day_type": "Day Off",
                 "high_priority": "FULL CHRISTMAS DAY OFF.",
                 "med_priority": "Walk the dog / recharge.",
-                "low_priority": "Vocal rest (warm water).",
+                "low_priority": "Vocal rest.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
                     make_task("Full rest for Christmas", "High Priority", "Sleep & Daily Life", 0.0)
@@ -620,16 +737,16 @@ DEFAULT_DATA = {
             },
             {
                 "date": "26/12", "day": "Sat", "day_type": "Work Day",
-                "high_priority": "Dissect another animator's file (Graph Editor & timing offset face/eyes) + Main work.",
-                "med_priority": "Dance (45m: film clip to check groove) + Breath review & 1 full song.",
-                "low_priority": "Sketch 2 entertainment ideas for next week.",
+                "high_priority": "Graph Editor study + Main work.",
+                "med_priority": "Dance + Breath review.",
+                "low_priority": "Sketch 2 entertainment ideas.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Dissect Graph Editor of another animator's file", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Dissect Graph Editor", "High Priority", "Core Skills", 1.5),
                     make_task("Main work", "High Priority", "Main Work", 6.0),
-                    make_task("Dance & film clip to check groove", "Medium Priority", "Sports & Fitness", 0.75),
-                    make_task("Breath review & sing 1 full song", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Sketch 2 entertainment ideas", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Dance & film clip", "Medium Priority", "Sports & Fitness", 0.75),
+                    make_task("Breath review & 1 full song", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Sketch 2 entertainment ideas", "Optional", "Side Projects / Lab", 0.5)
                 ],
                 "efficiency_note": ""
             }
@@ -637,71 +754,71 @@ DEFAULT_DATA = {
         "Week 2 (Dec 27 - Dec 31, 2026)": [
             {
                 "date": "27/12", "day": "Sun", "day_type": "Flexible Day",
-                "high_priority": "Pick a 3-4s clip rich in entertainment ideas for the final week.",
-                "med_priority": "Relaxing walk + light breath support practice.",
-                "low_priority": "Organize expression ref folder.",
+                "high_priority": "Pick 3-4s clip rich in entertainment ideas.",
+                "med_priority": "Walk + light breathwork.",
+                "low_priority": "Organize ref folder.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Pick 3-4s clip for entertainment ideas", "High Priority", "Skills & Knowledge", 1.0),
+                    make_task("Pick 3-4s clip", "High Priority", "Core Skills", 1.0),
                     make_task("Relaxing walk", "Medium Priority", "Sports & Fitness", 0.5),
-                    make_task("Light breath support practice", "Medium Priority", "Skills & Knowledge", 0.5),
-                    make_task("Organize expression ref folder", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Light breathwork", "Medium Priority", "Core Skills", 0.5),
+                    make_task("Organize ref folder", "Optional", "Input / Life", 0.5)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "28/12", "day": "Mon", "day_type": "Work Day",
-                "high_priority": "Appealing poses (key poses for 3s blocking, Rhythm & Straight vs Curve) + Main work.",
-                "med_priority": "Dance (45m: speed up / new combo) + High mixbelt practice.",
-                "low_priority": "Try A/B poses on a tricky note.",
+                "high_priority": "Key poses for 3s blocking + Main work.",
+                "med_priority": "Dance + High mixbelt.",
+                "low_priority": "A/B poses on tricky note.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Key poses for 3s blocking (appealing poses)", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Key poses for 3s blocking", "High Priority", "Core Skills", 1.5),
                     make_task("Main work", "High Priority", "Main Work", 6.5),
                     make_task("Dance new combo", "Medium Priority", "Sports & Fitness", 0.75),
-                    make_task("High mixbelt vocal practice", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Try A/B poses on 1 tricky note", "Optional", "Main Work", 0.5)
+                    make_task("High mixbelt practice", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Try A/B poses", "Optional", "Main Work", 0.5)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "29/12", "day": "Tue", "day_type": "Work Day",
-                "high_priority": "Facial expression & quick gesture + breakdowns for 3s blocking + Main work.",
-                "med_priority": "5km run + Sing with backing track & record to review.",
-                "low_priority": "Claude (30m): Brainstorm entertainment ideas & design prompts.",
+                "high_priority": "Breakdowns for 3s blocking + Main work.",
+                "med_priority": "5km run + Vocals.",
+                "low_priority": "Claude brainstorm.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Breakdowns for 3s blocking + gestures", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Breakdowns for 3s blocking", "High Priority", "Core Skills", 1.5),
                     make_task("Main work", "High Priority", "Main Work", 6.5),
                     make_task("5km run", "Medium Priority", "Sports & Fitness", 0.5),
-                    make_task("Sing with backing track & review recording", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Claude brainstorm entertainment ideas", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Sing & review recording", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Claude brainstorm", "Optional", "Side Projects / Lab", 0.5)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "30/12", "day": "Wed", "day_type": "Work Day",
-                "high_priority": "Push asymmetric facial acting + appealing pose & entertainment idea in 3s blocking + Main work.",
-                "med_priority": "Dance (45m: clean poses) + Fix flat notes/breath from Tue recording.",
-                "low_priority": "Claude (20m): Compile New Year checklist.",
+                "high_priority": "Asymmetric facial acting + Main work.",
+                "med_priority": "Dance + Fix flat notes.",
+                "low_priority": "Claude checklist.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Asymmetric facial acting for 3s blocking", "High Priority", "Skills & Knowledge", 1.5),
+                    make_task("Asymmetric facial acting", "High Priority", "Core Skills", 1.5),
                     make_task("Main work", "High Priority", "Main Work", 6.5),
                     make_task("Dance clean poses", "Medium Priority", "Sports & Fitness", 0.75),
-                    make_task("Fix flat notes/breath from Tue", "Medium Priority", "Skills & Knowledge", 0.75),
-                    make_task("Claude compile New Year checklist", "Optional", "Skills & Knowledge", 0.5)
+                    make_task("Fix flat notes/breath", "Medium Priority", "Core Skills", 0.75),
+                    make_task("Claude New Year checklist", "Optional", "Side Projects / Lab", 0.5)
                 ],
                 "efficiency_note": ""
             },
             {
                 "date": "31/12", "day": "Thu", "day_type": "Flexible Day",
-                "high_priority": "Year-end playblast (compare with Dec 21 pose) + wrap up remaining tasks.",
+                "high_priority": "Year-end playblast + wrap up.",
                 "med_priority": "Holiday off from afternoon.",
-                "low_priority": "Relax & celebrate New Year's Eve.",
+                "low_priority": "Relax for New Year's Eve.",
                 "comment": "", "reflection": "", "transactions": [],
                 "task_items": [
-                    make_task("Year-end playblast comparison", "High Priority", "Skills & Knowledge", 1.0),
+                    make_task("Year-end playblast comparison", "High Priority", "Core Skills", 1.0),
                     make_task("Wrap up year-end main work", "High Priority", "Main Work", 4.5),
                     make_task("Relax for New Year's Eve", "Optional", "Sleep & Daily Life", 0.0)
                 ],
@@ -717,23 +834,20 @@ def save_data(data):
         json.dump(data, f, ensure_ascii=False, indent=4)
 
 def ensure_schema(loaded):
-    """Safely migrates older saved JSON files without losing data."""
     loaded.setdefault("monthly_goal", DEFAULT_DATA["monthly_goal"])
     loaded.setdefault("standard_work_hours", 6.5)
     loaded.setdefault("daily_expense_limit", 200000)
+    loaded.setdefault("fixed_budget", 10000000)
     loaded.setdefault("bg_url", "")
     loaded.setdefault("bg_opacity", 0.82)
     loaded.setdefault("months", copy.deepcopy(DEFAULT_MONTHS))
     loaded.setdefault("week_summaries", copy.deepcopy(DEFAULT_DATA["week_summaries"]))
     for m_name, m_info in loaded["months"].items():
         m_info.setdefault("skills_target", 30.0)
-        m_info.setdefault("skills_actual", 0.0)
         m_info.setdefault("world_target", 10.0)
-        m_info.setdefault("world_actual", 0.0)
         m_info.setdefault("exp_target", 10.0)
-        m_info.setdefault("exp_actual", 0.0)
         m_info.setdefault("work_target", 100.0)
-        m_info.setdefault("work_actual", 0.0)
+        m_info.setdefault("trackers", [])
     for _, days in loaded.get("weeks", {}).items():
         for d in days:
             d.setdefault("day_type", "Work Day")
@@ -744,7 +858,8 @@ def ensure_schema(loaded):
             d.setdefault("reflection", "")
             d.setdefault("efficiency_note", "")
             d.setdefault("transactions", [])
-            d.setdefault("task_items", [])
+            for it in d.get("task_items", []):
+                it["tag"] = normalize_tag(it.get("tag", "Main Work"))
     return loaded
 
 def load_data():
@@ -772,6 +887,7 @@ if "selected_day_idx" not in st.session_state:
 
 data = st.session_state.data
 today_str = datetime.now().strftime("%d/%m")
+streak_info = calc_streak_stats(data)
 
 # --- SIDEBAR ---
 with st.sidebar:
@@ -794,12 +910,12 @@ with st.sidebar:
         st.session_state.view = "day"
         st.rerun()
 
-    # 4. POMODORO FOCUS TIMER
+    # POMODORO FOCUS TIMER
     st.divider()
     render_sidebar_pomodoro()
     if st.button("➕ Log +0.5h (1 Pomodoro) to Today", use_container_width=True):
         logged = False
-        for w_name, days in data["weeks"].items():
+        for _, days in data["weeks"].items():
             for d in days:
                 if d["date"] == today_str:
                     d.setdefault("task_items", []).append(
@@ -814,7 +930,6 @@ with st.sidebar:
             st.success(f"Logged +0.5h to Today ({today_str})!")
             st.rerun()
         else:
-            # Fallback: log to currently selected day
             cur_day = data["weeks"][st.session_state.selected_week][st.session_state.selected_day_idx]
             cur_day.setdefault("task_items", []).append(
                 make_task("Pomodoro Deep Focus", "High Priority", "Main Work", 0.5, done=True)
@@ -842,7 +957,7 @@ with st.sidebar:
         os.remove(BG_FILE)
         st.rerun()
 
-    # 6. BACKUP & RESTORE JSON
+    # BACKUP & RESTORE JSON
     st.divider()
     st.subheader("💾 Backup & Restore")
     backup_str = json.dumps(data, ensure_ascii=False, indent=2)
@@ -859,7 +974,7 @@ with st.sidebar:
             try:
                 imported = json.loads(restore_file.read().decode("utf-8"))
                 if not isinstance(imported, dict) or "months" not in imported or "weeks" not in imported:
-                    st.error("Invalid backup JSON structure (missing 'months' or 'weeks').")
+                    st.error("Invalid backup JSON structure.")
                 else:
                     restored = ensure_schema(imported)
                     st.session_state.data = restored
@@ -896,23 +1011,23 @@ if show_goal and st.session_state.view != "year":
 # 0. YEAR 2026 COMMAND CENTER
 # ==========================================
 if st.session_state.view == "year":
-    streak = calc_streak(data)
-    head_c1, head_c2 = st.columns([3, 1])
-    with head_c1:
-        st.title("🗓️ 2026 Command Center")
-        st.caption("Quantitative tracking across 4 pillars: Skills, World Knowledge, Expansion, Main Work.")
-    with head_c2:
-        st.metric("🔥 Current Streak", f"{streak} day{'s' if streak != 1 else ''}", help=f"Consecutive days ≥ {STREAK_THRESHOLD}% with no failed High Priority tasks.")
+    st.title("🗓️ 2026 Command Center")
+
+    # Streak Banner (Current / Longest / Shortest + Fire Badge >10)
+    sc1, sc2, sc3 = st.columns(3)
+    sc1.metric("🔥 Current Streak", f"{streak_info['current']} day{'s' if streak_info['current'] != 1 else ''}")
+    sc2.metric("🏆 Longest Streak", f"{streak_info['longest']} day{'s' if streak_info['longest'] != 1 else ''}")
+    sc3.metric("📉 Shortest Streak", f"{streak_info['shortest']} day{'s' if streak_info['shortest'] != 1 else ''}")
+    if streak_info["current"] > 10 or streak_info["longest"] > 10:
+        st.markdown('<div class="fire-banner">🔥🔥🔥 YOU\'RE ON FIRE!! Over 10 consecutive disciplined days! Keep the momentum blazing! 🔥🔥🔥</div>', unsafe_allow_html=True)
 
     render_heatmap(data, "GitHub-Style Discipline Heatmap (Dec 2026)")
 
-    all_dec_weeks = list(data["weeks"].values())
-    dec_eff = round(sum(calc_week_efficiency(w) for w in all_dec_weeks) / len(all_dec_weeks)) if all_dec_weeks else 0
-    if "Month 12" in data["months"]:
-        data["months"]["Month 12"]["efficiency"] = dec_eff
-        dec_tags, _ = calc_week_tag_stats([d for w in all_dec_weeks for d in w], include_sleep=False)
-        data["months"]["Month 12"]["skills_actual"] = round(dec_tags["Skills & Knowledge"], 1)
-        data["months"]["Month 12"]["work_actual"] = round(dec_tags["Main Work"], 1)
+    # Auto roll-up Month 12 actuals from checked Done tasks
+    dec_actuals = calc_month_pillar_actuals(data)
+    m12_info = data["months"]["Month 12"]
+    dec_weighted_pct, dec_pillar_pcts, dec_weakest = calc_weighted_month_score(dec_actuals, m12_info)
+    m12_info["efficiency"] = dec_weighted_pct
 
     chart_df = pd.DataFrame([
         {"Month": m_name, "Efficiency (%)": m_info["efficiency"]}
@@ -921,7 +1036,7 @@ if st.session_state.view == "year":
     fig_year = px.bar(
         chart_df, x="Month", y="Efficiency (%)", text="Efficiency (%)",
         color="Efficiency (%)", color_continuous_scale=["#dc2626", "#eab308", "#16a34a"],
-        range_y=[0, 105], title="Monthly Efficiency — 2026"
+        range_y=[0, 105], title="Monthly Weighted Score — 2026"
     )
     fig_year.update_traces(texttemplate='%{text}%', textposition='outside')
     fig_year.update_layout(height=300, margin=dict(l=20, r=20, t=40, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
@@ -932,6 +1047,13 @@ if st.session_state.view == "year":
     st.divider()
 
     month_names = list(data["months"].keys())
+    key_map = {
+        "Main Work": "work_target",
+        "Core Skills": "skills_target",
+        "Side Projects / Lab": "exp_target",
+        "Input / Life": "world_target"
+    }
+
     for row_idx in range(0, len(month_names), 3):
         cols = st.columns(3)
         for col_idx in range(3):
@@ -939,101 +1061,153 @@ if st.session_state.view == "year":
                 break
             m_name = month_names[row_idx + col_idx]
             m_info = data["months"][m_name]
+            is_dec = (m_name == "Month 12")
+            actuals = dec_actuals if is_dec else {p: 0.0 for p in PILLAR_TAGS}
+            w_score, p_pcts, weakest = calc_weighted_month_score(actuals, m_info)
+
             with cols[col_idx]:
                 st.markdown(f"### {m_name}")
-                render_modern_bar("Monthly Efficiency", m_info["efficiency"])
+                render_modern_bar("Weighted Month Score", m_info["efficiency"] if not is_dec else w_score)
+                if is_dec:
+                    st.caption(f"⚠️ **Đang bị kéo tụt bởi:** `{weakest}` ({p_pcts[weakest]}%)")
 
-                # Mini quantitative KPI summary
-                st.markdown(
-                    f"<div class='kpi-card' style='font-size:0.83rem;'>"
-                    f"🎨 Skills: <b>{m_info.get('skills_actual',0):.1f} / {m_info.get('skills_target',30):.0f}h</b> &nbsp;|&nbsp; "
-                    f"🌍 World: <b>{m_info.get('world_actual',0):.1f} / {m_info.get('world_target',10):.0f}h</b><br>"
-                    f"🚀 Exp: <b>{m_info.get('exp_actual',0):.1f} / {m_info.get('exp_target',10):.0f}h</b> &nbsp;|&nbsp; "
-                    f"💼 Work: <b>{m_info.get('work_actual',0):.1f} / {m_info.get('work_target',100):.0f}h</b>"
-                    f"</div>", unsafe_allow_html=True
-                )
+                # 4 Thin Progress Bars (NO manual actual inputs)
+                for p in PILLAR_TAGS:
+                    act = actuals[p]
+                    tgt = float(m_info.get(key_map[p], 10.0))
+                    gap = max(0.0, round(tgt - act, 1))
+                    pct_val = min(int((act / tgt) * 100), 100) if tgt > 0 else 0
+                    st.caption(f"**{p}:** {act:.1f} / {tgt:.0f}h (Gap: {gap:.1f}h)")
+                    st.progress(pct_val / 100)
 
-                with st.expander(f"✏️ Edit KPIs & Notes — {m_name}", expanded=(m_name == "Month 12")):
-                    if m_name != "Month 12":
-                        new_eff = st.slider("Self-rated efficiency (%):", 0, 100, int(m_info["efficiency"]), key=f"eff_{m_name}")
+                with st.expander(f"✏️ View / Edit {m_name}", expanded=False):
+                    if not is_dec:
+                        new_eff = st.slider("Self-rated score (%):", 0, 100, int(m_info["efficiency"]), key=f"eff_{m_name}")
                     else:
-                        new_eff = dec_eff
-                        st.caption("*(December % auto-calculated from tracked weeks)*")
+                        new_eff = w_score
+                        st.caption("*(Actual hours auto roll-up from Done tasks in Day Details)*")
 
                     c1, c2 = st.columns(2)
-                    sk_a = c1.number_input("Skills Actual (h)", value=float(m_info.get("skills_actual", 0.0)), step=0.5, key=f"ska_{m_name}")
-                    sk_t = c2.number_input("Skills Target (h)", value=float(m_info.get("skills_target", 30.0)), step=1.0, key=f"skt_{m_name}")
-                    wk_a = c1.number_input("World Actual (h)", value=float(m_info.get("world_actual", 0.0)), step=0.5, key=f"wka_{m_name}")
-                    wk_t = c2.number_input("World Target (h)", value=float(m_info.get("world_target", 10.0)), step=1.0, key=f"wkt_{m_name}")
-                    ex_a = c1.number_input("Expansion Actual (h)", value=float(m_info.get("exp_actual", 0.0)), step=0.5, key=f"exa_{m_name}")
-                    ex_t = c2.number_input("Expansion Target (h)", value=float(m_info.get("exp_target", 10.0)), step=1.0, key=f"ext_{m_name}")
-                    mw_a = c1.number_input("Work Actual (h)", value=float(m_info.get("work_actual", 0.0)), step=0.5, key=f"mwa_{m_name}")
-                    mw_t = c2.number_input("Work Target (h)", value=float(m_info.get("work_target", 100.0)), step=1.0, key=f"mwt_{m_name}")
-
-                    new_skills = st.text_area("Notes:", value=m_info.get("skills", ""), key=f"sk_{m_name}", height=55)
+                    mw_t = c1.number_input("Main Work Target (h)", value=float(m_info.get("work_target", 100.0)), step=1.0, key=f"mwt_{m_name}")
+                    sk_t = c2.number_input("Core Skills Target (h)", value=float(m_info.get("skills_target", 30.0)), step=1.0, key=f"skt_{m_name}")
+                    ex_t = c1.number_input("Side Projects Target (h)", value=float(m_info.get("exp_target", 10.0)), step=1.0, key=f"ext_{m_name}")
+                    wk_t = c2.number_input("Input / Life Target (h)", value=float(m_info.get("world_target", 10.0)), step=1.0, key=f"wkt_{m_name}")
+                    new_notes = st.text_area("Notes:", value=m_info.get("skills", ""), key=f"nt_{m_name}", height=55)
 
                     if st.button(f"💾 Save {m_name}", key=f"save_{m_name}", use_container_width=True):
                         m_info.update({
                             "efficiency": new_eff,
-                            "skills_actual": sk_a, "skills_target": sk_t,
-                            "world_actual": wk_a, "world_target": wk_t,
-                            "exp_actual": ex_a, "exp_target": ex_t,
-                            "work_actual": mw_a, "work_target": mw_t,
-                            "skills": new_skills
+                            "work_target": mw_t, "skills_target": sk_t,
+                            "exp_target": ex_t, "world_target": wk_t,
+                            "skills": new_notes
                         })
                         save_data(data)
                         st.success(f"Saved {m_name}!")
                         st.rerun()
 
-                if m_name == "Month 12":
+                if is_dec:
                     if st.button("👉 Open December Command Center", key="open_dec", use_container_width=True, type="primary"):
                         st.session_state.view = "month"
                         st.rerun()
 
 # ==========================================
-# 1. MONTH VIEW (HEATMAP, TIME ELAPSED, VERDICT, FINANCE)
+# 1. MONTH VIEW (OUTPUT COMMITMENTS + WEEKS + FINANCE)
 # ==========================================
 elif st.session_state.view == "month":
     st.button("⬅️ Back to Year 2026", on_click=lambda: setattr(st.session_state, "view", "year"))
 
-    streak = calc_streak(data)
-    mc1, mc2 = st.columns([3, 1])
+    mc1, mc2, mc3, mc4 = st.columns([2.4, 1, 1, 1])
     with mc1:
-        st.title("📅 December 2026 (Dec 20 – Dec 31)")
-    with mc2:
-        st.metric("🔥 Streak", f"{streak} day{'s' if streak != 1 else ''}")
+        st.title("📅 December 2026")
+    mc2.metric("🔥 Current Streak", f"{streak_info['current']}d")
+    mc3.metric("🏆 Longest Streak", f"{streak_info['longest']}d")
+    mc4.metric("📉 Shortest Streak", f"{streak_info['shortest']}d")
+    if streak_info["current"] > 10 or streak_info["longest"] > 10:
+        st.markdown('<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>', unsafe_allow_html=True)
 
     render_heatmap(data, "December Discipline Heatmap")
 
-    # Monthly Efficiency + Time Elapsed Bar
+    now = datetime.now()
+    days_in_month = calendar.monthrange(now.year, now.month)[1]
+    time_elapsed_pct = round((now.day / days_in_month) * 100) if now.month == 12 else 100
+    days_left = max(1, days_in_month - now.day) if now.month == 12 else 1
+
     all_dec_weeks = list(data["weeks"].values())
     dec_eff = round(sum(calc_week_efficiency(w) for w in all_dec_weeks) / len(all_dec_weeks)) if all_dec_weeks else 0
-    now = datetime.now()
-    days_in_month = 31
-    time_elapsed_pct = round((now.day / days_in_month) * 100) if now.month == 12 else 100
     is_behind = dec_eff < time_elapsed_pct
 
     render_modern_bar("Monthly Efficiency (December)", dec_eff, force_red=is_behind)
     render_modern_bar(f"Time Elapsed (Day {now.day}/{days_in_month})", time_elapsed_pct, force_red=is_behind)
     if is_behind:
-        st.error(f"🚨 BEHIND PACE! Monthly efficiency ({dec_eff}%) is below time elapsed ({time_elapsed_pct}%). Gap: -{time_elapsed_pct - dec_eff}%.")
+        st.error(f"🚨 BEHIND PACE! Monthly efficiency ({dec_eff}%) < time elapsed ({time_elapsed_pct}%). Gap: -{time_elapsed_pct - dec_eff}%.")
 
-    with st.expander("✏️ Edit Monthly Goal"):
-        new_goal = st.text_area("Monthly Goal:", value=data["monthly_goal"])
-        if st.button("Save Goal"):
-            data["monthly_goal"] = new_goal
-            save_data(data)
-            st.success("Saved!")
-            st.rerun()
+    # --- 2. MONTHLY OUTPUT COMMITMENTS ---
+    st.divider()
+    st.subheader("🎯 Monthly Output Commitments")
+    m12 = data["months"]["Month 12"]
+    trackers = m12.setdefault("trackers", [])
 
-    # Weekly Comparison Table with Productive Hours & Verdict
+    if trackers:
+        t_cols = st.columns(2)
+        for idx, tr in enumerate(trackers):
+            with t_cols[idx % 2]:
+                cur_v = float(tr.get("current", 0))
+                tgt_v = max(float(tr.get("target", 1)), 0.01)
+                step_v = float(tr.get("step", 1))
+                unit = tr.get("unit", "unit")
+                pct = min(round((cur_v / tgt_v) * 100), 100)
+
+                st.markdown(f'<div class="kpi-card"><b>{tr["name"]}</b> &nbsp;•&nbsp; {cur_v:g} / {tgt_v:g} {unit} (<b>{pct}%</b>)</div>', unsafe_allow_html=True)
+                st.progress(pct / 100)
+
+                if pct >= 100:
+                    st.success("✅ Completed monthly target!")
+                elif pct < time_elapsed_pct:
+                    rem = max(0.0, tgt_v - cur_v)
+                    per_day = rem / days_left
+                    st.error(f"⚠️ Behind pace: **Cần {per_day:.1f} {unit}/ngày** để kịp cuối tháng ({rem:g} {unit} / {days_left} days left)")
+                else:
+                    st.success(f"🟢 On track ({pct}% vs {time_elapsed_pct}% elapsed)")
+
+                bc1, bc2 = st.columns([3, 1])
+                if bc1.button(f"➕ +{step_v:g} {unit}", key=f"tr_inc_{idx}", use_container_width=True):
+                    tr["current"] = round(cur_v + step_v, 2)
+                    save_data(data)
+                    st.rerun()
+                if bc2.button("🗑️", key=f"tr_del_{idx}", use_container_width=True):
+                    trackers.pop(idx)
+                    save_data(data)
+                    st.rerun()
+    else:
+        st.caption("No output commitments yet. Add one below!")
+
+    with st.expander("➕ Thêm mục tiêu tháng mới (Add New Output Commitment)", expanded=False):
+        with st.form("add_tracker_form", clear_on_submit=True):
+            fc1, fc2 = st.columns(2)
+            t_name = fc1.text_input("Tên mục tiêu (Goal Name)", placeholder="e.g., Read Designing with Light")
+            t_unit = fc2.text_input("Đơn vị (Unit)", value="trang")
+            fc3, fc4, fc5 = st.columns(3)
+            t_cur = fc3.number_input("Đã làm (Current)", min_value=0.0, value=0.0, step=1.0)
+            t_tgt = fc4.number_input("Mục tiêu tháng (Target)", min_value=1.0, value=100.0, step=1.0)
+            t_step = fc5.number_input("Bước cộng nhanh (Step)", min_value=0.5, value=10.0, step=0.5)
+            submitted = st.form_submit_button("Add Commitment", type="primary")
+            if submitted and t_name.strip():
+                trackers.append({
+                    "name": t_name.strip(),
+                    "unit": t_unit.strip() or "unit",
+                    "current": float(t_cur),
+                    "target": float(t_tgt),
+                    "step": float(t_step)
+                })
+                save_data(data)
+                st.success(f"Added '{t_name.strip()}'!")
+                st.rerun()
+
+    # Weekly Comparison Table
+    st.divider()
     st.subheader("📊 Weekly Performance & Verdict")
-    h_cols = st.columns([1.8, 1.3, 1.1, 1.0, 1.1, 1.1, 0.9, 1.7])
-    headers = [
-        "Week", "Efficiency", "Verdict", "Productive Hrs",
-        "Skills", "Main Work", "Sports", "Comment"
-    ]
-    for c, h in zip(h_cols, headers):
+    h_cols = st.columns([1.8, 1.3, 1.1, 1.0, 1.1, 1.1, 1.0, 1.6])
+    for c, h in zip(h_cols, ["Week", "Efficiency", "Verdict", "Productive Hrs", "Main Work", "Core Skills", "Side/Lab", "Comment"]):
         c.markdown(f'<div class="week-row-header">{h}</div>', unsafe_allow_html=True)
 
     for w_name, days in data["weeks"].items():
@@ -1043,7 +1217,7 @@ elif st.session_state.view == "month":
         w_sum = data["week_summaries"].setdefault(w_name, {"overview": "", "achieved": "", "comment": ""})
 
         st.markdown('<div class="normal-row-box">', unsafe_allow_html=True)
-        cols = st.columns([1.8, 1.3, 1.1, 1.0, 1.1, 1.1, 0.9, 1.7])
+        cols = st.columns([1.8, 1.3, 1.1, 1.0, 1.1, 1.1, 1.0, 1.6])
 
         if cols[0].button(f"👉 {w_name}", key=f"m_open_{w_name}", use_container_width=True):
             st.session_state.selected_week = w_name
@@ -1052,45 +1226,42 @@ elif st.session_state.view == "month":
 
         with cols[1]:
             render_modern_bar("", w_eff, compact=True)
-
         cols[2].markdown(get_weekly_verdict(w_eff), unsafe_allow_html=True)
         cols[3].markdown(f"<div class='wrapped-text'><b>{prod_hrs}h</b></div>", unsafe_allow_html=True)
-        cols[4].markdown(f"<div class='wrapped-text'><b>{w_totals['Skills & Knowledge']:.1f}h</b><br>({w_pcts['Skills & Knowledge']}%)</div>", unsafe_allow_html=True)
-        cols[5].markdown(f"<div class='wrapped-text'><b>{w_totals['Main Work']:.1f}h</b><br>({w_pcts['Main Work']}%)</div>", unsafe_allow_html=True)
-        cols[6].markdown(f"<div class='wrapped-text'><b>{w_totals['Sports & Fitness']:.1f}h</b><br>({w_pcts['Sports & Fitness']}%)</div>", unsafe_allow_html=True)
+        cols[4].markdown(f"<div class='wrapped-text'><b>{w_totals['Main Work']:.1f}h</b><br>({w_pcts['Main Work']}%)</div>", unsafe_allow_html=True)
+        cols[5].markdown(f"<div class='wrapped-text'><b>{w_totals['Core Skills']:.1f}h</b><br>({w_pcts['Core Skills']}%)</div>", unsafe_allow_html=True)
+        cols[6].markdown(f"<div class='wrapped-text'><b>{w_totals['Side Projects / Lab']:.1f}h</b><br>({w_pcts['Side Projects / Lab']}%)</div>", unsafe_allow_html=True)
 
         new_w_cmt = cols[7].text_area("Comment", value=w_sum.get("comment", ""), key=f"m_cmt_{w_name}", height=60, label_visibility="collapsed", placeholder="Week comment...")
         if new_w_cmt != w_sum.get("comment", ""):
             w_sum["comment"] = new_w_cmt
             save_data(data)
-
         st.markdown('</div>', unsafe_allow_html=True)
 
-    # --- 5. MONTHLY INCOME & EXPENSES ---
+    # --- MONTHLY INCOME & EXPENSES WITH FIXED BUDGET & CATEGORY CHART ---
     st.divider()
-    st.subheader("💰 Monthly Income & Expenses Tracker")
+    st.subheader("💰 Monthly Income, Expenses & Fixed Budget")
     all_days = get_all_days_sorted(data)
 
-    fin_c1, fin_c2, fin_c3, fin_c4 = st.columns([1.2, 1.2, 1.2, 1.3])
     total_inc = sum(calc_day_finance(d)[0] for _, _, d in all_days)
     total_exp = sum(calc_day_finance(d)[1] for _, _, d in all_days)
     net_sav = total_inc - total_exp
 
-    fin_c1.metric("Total Income", f"{total_inc:,.0f} VND")
-    fin_c2.metric("Total Expenses", f"{total_exp:,.0f} VND")
-    fin_c3.metric("Net Savings", f"{net_sav:,.0f} VND")
-    new_limit = fin_c4.number_input(
-        "Daily Expense Limit (VND)", min_value=0, step=10000,
-        value=int(data.get("daily_expense_limit", 200000))
-    )
-    if new_limit != int(data.get("daily_expense_limit", 200000)):
+    b_c1, b_c2, b_c3, b_c4 = st.columns(4)
+    new_fixed = b_c1.number_input("Fixed Budget (VND)", min_value=0, step=500000, value=int(data.get("fixed_budget", 10000000)))
+    new_limit = b_c2.number_input("Daily Expense Limit (VND)", min_value=0, step=10000, value=int(data.get("daily_expense_limit", 200000)))
+    remaining_budget = new_fixed - total_exp
+    b_c3.metric("Total Expenses", f"{total_exp:,.0f} VND")
+    b_c4.metric("Remaining Budget", f"{remaining_budget:,.0f} VND", delta=f"Income: +{total_inc:,.0f}" if total_inc else None)
+
+    if new_fixed != int(data.get("fixed_budget", 10000000)) or new_limit != int(data.get("daily_expense_limit", 200000)):
+        data["fixed_budget"] = new_fixed
         data["daily_expense_limit"] = new_limit
         save_data(data)
         st.rerun()
 
     exp_dates, exp_vals, exp_colors, exp_hovers = [], [], [], []
-    days_over = 0
-    total_over = 0.0
+    days_over, total_over = 0, 0.0
     for _, _, d in all_days:
         _, d_exp, _ = calc_day_finance(d)
         over = max(0.0, d_exp - new_limit)
@@ -1107,26 +1278,23 @@ elif st.session_state.view == "month":
     if total_over > 0:
         st.error(f"🚨 OVER BUDGET ALERT: {days_over} day(s) exceeded limit | Total Over Budget: {total_over:,.0f} VND")
 
-    fig_exp = go.Figure(data=[
-        go.Bar(
-            x=exp_dates, y=exp_vals,
-            marker_color=exp_colors,
-            hovertext=exp_hovers, hoverinfo="x+text",
-            name="Daily Expenses"
-        )
-    ])
-    fig_exp.add_hline(
-        y=new_limit, line_dash="dash", line_color="#facc15",
-        annotation_text=f"Daily Limit: {new_limit:,.0f} VND",
-        annotation_position="top right", annotation_font_color="#facc15"
-    )
-    fig_exp.update_layout(
-        title="Daily Expenses vs. Daily Limit (VND)",
-        height=320, margin=dict(l=20, r=20, t=45, b=25),
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        yaxis=dict(gridcolor="#334155"), xaxis=dict(tickfont=dict(color="#cbd5e1"))
-    )
-    st.plotly_chart(fig_exp, use_container_width=True)
+    ch_c1, ch_c2 = st.columns(2)
+    with ch_c1:
+        fig_exp = go.Figure(data=[go.Bar(x=exp_dates, y=exp_vals, marker_color=exp_colors, hovertext=exp_hovers, hoverinfo="x+text")])
+        fig_exp.add_hline(y=new_limit, line_dash="dash", line_color="#facc15", annotation_text=f"Limit: {new_limit:,.0f}", annotation_font_color="#facc15")
+        fig_exp.update_layout(title="Daily Expenses vs. Limit (VND)", height=310, margin=dict(l=15, r=15, t=42, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+        st.plotly_chart(fig_exp, use_container_width=True)
+
+    with ch_c2:
+        cat_totals = calc_month_expense_by_category(data)
+        cat_df = pd.DataFrame([{"Category": k, "Amount": v} for k, v in cat_totals.items()])
+        fig_cat = go.Figure(data=[go.Bar(
+            x=cat_df["Category"], y=cat_df["Amount"],
+            text=[f"{v:,.0f}" for v in cat_df["Amount"]], textposition="outside",
+            marker_color=["#38bdf8", "#a855f7", "#f59e0b", "#ef4444", "#22c55e", "#64748b"]
+        )])
+        fig_cat.update_layout(title=f"Expenses by Category (Total: {total_exp:,.0f} VND)", height=310, margin=dict(l=15, r=15, t=42, b=20), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+        st.plotly_chart(fig_cat, use_container_width=True)
 
 # ==========================================
 # 2. WEEK VIEW
@@ -1151,14 +1319,7 @@ elif st.session_state.view == "week":
     with col_pie:
         pie_df = pd.DataFrame([{"Category": k, "Hours": round(v, 2)} for k, v in w_totals.items()])
         fig_pie = px.pie(
-            pie_df, values="Hours", names="Category", hole=0.45,
-            color="Category",
-            color_discrete_map={
-                "Skills & Knowledge": "#38bdf8",
-                "Main Work": "#f59e0b",
-                "Sports & Fitness": "#22c55e",
-                "Sleep & Daily Life": "#6366f1"
-            },
+            pie_df, values="Hours", names="Category", hole=0.45, color="Category",
             title="Weekly Productive Time Distribution" if not include_sleep else "Weekly 24h Distribution"
         )
         fig_pie.update_layout(height=280, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
@@ -1168,22 +1329,8 @@ elif st.session_state.view == "week":
         st.markdown("#### Progress Overview")
         render_modern_bar(f"{w_name} Efficiency", week_eff)
         st.markdown(get_weekly_verdict(week_eff), unsafe_allow_html=True)
-        st.caption("• **Work Day:** weight 1.0 | **Flexible Day:** weight 0.5 | **Day Off:** excluded.")
         if show_work_hours:
             st.metric("Total Productive Hours", f"{prod_hrs_total} hrs")
-
-    with st.expander("📋 Week Overview, Achievements & Comment", expanded=False):
-        c1, c2 = st.columns(2)
-        with c1:
-            new_overview = st.text_area("🎯 Weekly Focus:", value=w_sum["overview"], height=90, key=f"ov_{w_name}")
-        with c2:
-            new_achieved = st.text_area("🏆 Achievements:", value=w_sum["achieved"], height=90, key=f"ach_{w_name}")
-        new_comment = st.text_area("💬 Comment / Notes:", value=w_sum["comment"], height=70, key=f"cmt_{w_name}")
-        if st.button("💾 Save Week Summary"):
-            w_sum.update({"overview": new_overview, "achieved": new_achieved, "comment": new_comment})
-            save_data(data)
-            st.success("Saved!")
-            st.rerun()
 
     st.subheader("✏️ Weekly Table")
     w_headers = st.columns([1.0, 1.25, 1.8, 1.45, 1.35, 1.4, 1.25, 1.25])
@@ -1207,11 +1354,7 @@ elif st.session_state.view == "week":
             st.rerun()
 
         cur_dt = d.get("day_type", "Work Day")
-        new_dt = cols[1].selectbox(
-            "Day Type", DAY_TYPE_OPTIONS,
-            index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0,
-            key=f"w_dt_{w_name}_{i}", label_visibility="collapsed"
-        )
+        new_dt = cols[1].selectbox("Day Type", DAY_TYPE_OPTIONS, index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0, key=f"w_dt_{w_name}_{i}", label_visibility="collapsed")
         if new_dt != cur_dt:
             d["day_type"] = new_dt
             changed_any = True
@@ -1219,18 +1362,14 @@ elif st.session_state.view == "week":
         new_hp = cols[2].text_area("High Priority", value=d.get("high_priority", ""), key=f"w_hp_{w_name}_{i}", height=74, label_visibility="collapsed")
         new_mp = cols[3].text_area("Medium", value=d.get("med_priority", ""), key=f"w_mp_{w_name}_{i}", height=74, label_visibility="collapsed")
         new_lp = cols[4].text_area("Optional", value=d.get("low_priority", ""), key=f"w_lp_{w_name}_{i}", height=74, label_visibility="collapsed")
-        new_cmt = cols[5].text_area("Comments", value=d.get("comment", ""), key=f"w_cmt_{w_name}_{i}", height=74, label_visibility="collapsed", placeholder="Daily comment...")
+        new_cmt = cols[5].text_area("Comments", value=d.get("comment", ""), key=f"w_cmt_{w_name}_{i}", height=74, label_visibility="collapsed")
 
         if new_hp != d.get("high_priority", "") or new_mp != d.get("med_priority", "") or new_lp != d.get("low_priority", "") or new_cmt != d.get("comment", ""):
             d.update({"high_priority": new_hp, "med_priority": new_mp, "low_priority": new_lp, "comment": new_cmt})
             changed_any = True
 
         with cols[6]:
-            st.markdown(
-                f"<div class='wrapped-text'><b>{ev['logged_work_hours']:.1f}h / {ev['target_hours']:.1f}h</b><br>"
-                f"<span style='color:#94a3b8;font-size:0.8rem;'>{ev['done_tasks']}/{ev['total_tasks']} done</span></div>",
-                unsafe_allow_html=True
-            )
+            st.markdown(f"<div class='wrapped-text'><b>{ev['logged_work_hours']:.1f}h / {ev['target_hours']:.1f}h</b><br><span style='color:#94a3b8;font-size:0.8rem;'>{ev['done_tasks']}/{ev['total_tasks']} done</span></div>", unsafe_allow_html=True)
 
         with cols[7]:
             if is_rest:
@@ -1240,25 +1379,20 @@ elif st.session_state.view == "week":
                 render_modern_bar("", ev["pct"], compact=True, extra_badge=badge)
                 if ev["gate_locked"]:
                     st.caption("🔒 Capped 70%")
-
         st.markdown('</div>', unsafe_allow_html=True)
 
     if changed_any:
         save_data(data)
-
     if st.button("💾 Save & Refresh Weekly Table", type="primary"):
         save_data(data)
         st.success("Weekly table updated!")
         st.rerun()
 
 # ==========================================
-# 3. DAY DETAIL VIEW (LIVE CLOCK -> TASKS -> CHART -> FINANCE)
+# 3. DAY DETAIL VIEW
 # ==========================================
 elif st.session_state.view == "day":
     w_name = st.session_state.selected_week
-    if w_name not in data["weeks"]:
-        w_name = list(data["weeks"].keys())[0]
-        st.session_state.selected_week = w_name
     days = data["weeks"][w_name]
     if st.session_state.selected_day_idx >= len(days):
         st.session_state.selected_day_idx = 0
@@ -1268,10 +1402,8 @@ elif st.session_state.view == "day":
     st.title(f"📝 Day Details: {day['day']} {day['date']}")
 
     ev = evaluate_day(day)
-    work_left = max(0.0, ev["target_hours"] - ev["logged_work_hours"])
-
-    # 3. LIVE URGENCY COUNTDOWN CLOCK
-    render_live_urgency_clock(work_left, bedtime_hour=23, bedtime_min=0)
+    # Work Left Today = total hours of UNCHECKED tasks
+    render_live_urgency_clock(ev["work_left_hours"], bedtime_hour=23, bedtime_min=0)
 
     dt_col1, dt_col2, dt_col3 = st.columns([1.2, 1.4, 1.4])
     with dt_col1:
@@ -1283,38 +1415,29 @@ elif st.session_state.view == "day":
             st.rerun()
     with dt_col2:
         if show_work_hours:
-            st.metric("Productive Hours (Actual / Target)", f"{ev['logged_work_hours']:.2f}h / {ev['target_hours']:.1f}h")
+            st.metric("Unchecked Hours Left", f"{ev['work_left_hours']:.2f}h", delta=f"Total logged: {ev['logged_work_hours']:.2f}h")
     with dt_col3:
         st.metric("Tasks Completed", f"{ev['done_tasks']} / {ev['total_tasks']}")
 
-    # Strict Penalty / Gate Display
     badge_html = '<span class="status-badge status-bad">FAILED (High Priority)</span>' if ev["failed_high"] else ""
     render_modern_bar("Daily Efficiency (High ×4 | Medium ×2 | Optional ×1)", ev["pct"], extra_badge=badge_html)
     if ev["gate_locked"]:
-        st.warning(f"🔒 **Minimum Hour Gate Active:** Logged {ev['logged_work_hours']:.2f}h < {ev['target_hours']:.1f}h minimum. Efficiency is capped at **70%** (raw score: {ev['raw_pct']}%).")
+        st.warning(f"🔒 **Minimum Hour Gate Active:** {ev['logged_work_hours']:.2f}h < {ev['target_hours']:.1f}h minimum. Capped at **70%**.")
 
-    # Mandatory Self-Reflection when failed or below threshold
     if ev["failed_high"] or (ev["pct"] < 70 and day.get("day_type") != "Day Off"):
-        st.markdown("#### ⚠️ Mandatory Self-Reflection")
-        refl = st.text_area(
-            "Why did today fall short / fail? Be honest and specific:",
-            value=day.get("reflection", ""), key=f"refl_{day['date']}", height=70
-        )
+        refl = st.text_area("⚠️ Mandatory Self-Reflection — Why did today fall short?", value=day.get("reflection", ""), key=f"refl_{day['date']}", height=70)
         if refl != day.get("reflection", ""):
             day["reflection"] = refl
             save_data(data)
 
-    # 3. VISUAL PRIORITY: TASK CHECKLIST & SAVE BUTTON ABOVE CHART
+    # Task Checklist ABOVE Chart
     st.subheader("✅ Specific Task Checklist")
     task_df = pd.DataFrame(day.get("task_items", []))
     if task_df.empty:
         task_df = pd.DataFrame([make_task("New task", "High Priority", "Main Work", 1.0)])
 
     edited_tasks = st.data_editor(
-        task_df,
-        use_container_width=True,
-        hide_index=True,
-        num_rows="dynamic",
+        task_df, use_container_width=True, hide_index=True, num_rows="dynamic",
         column_config={
             "done": st.column_config.CheckboxColumn("Done", default=False),
             "name": st.column_config.TextColumn("Task Name", required=True),
@@ -1335,55 +1458,39 @@ elif st.session_state.view == "day":
                 "done": bool(row["done"]) if pd.notna(row["done"]) else False,
                 "name": name,
                 "priority": str(row["priority"]) if str(row["priority"]) in PRIORITY_OPTIONS else "Optional",
-                "tag": str(row["tag"]) if str(row["tag"]) in TAG_OPTIONS else "Main Work",
+                "tag": normalize_tag(str(row["tag"])),
                 "hours": float(row["hours"]) if pd.notna(row["hours"]) else 0.0
             })
         day["task_items"] = cleaned
         save_data(data)
-        st.success("Tasks, hours, and strict efficiency updated!")
+        st.success("Tasks, Work Left & Auto Roll-up updated!")
         st.rerun()
 
-    # 3. PRODUCTIVE HOURS CHART (SLEEP SEPARATED) WITH TARGET LINES
+    # Productive Hours Chart
     st.divider()
-    show_sleep_col = st.toggle("Show 'Sleep & Daily Life' column in chart", value=False)
+    show_sleep_col = st.toggle("Show 'Sleep & Daily Life' column", value=False)
     day_tag_totals = calc_day_hours_by_tag(day)
     chart_cats = TAG_OPTIONS if show_sleep_col else PRODUCTIVE_TAGS
     chart_vals = [day_tag_totals[k] for k in chart_cats]
-    color_map = {
-        "Skills & Knowledge": "#38bdf8",
-        "Main Work": "#f59e0b",
-        "Sports & Fitness": "#22c55e",
-        "Sleep & Daily Life": "#6366f1"
-    }
 
-    fig_day = go.Figure()
-    fig_day.add_trace(go.Bar(
-        x=chart_cats, y=chart_vals,
-        marker_color=[color_map[k] for k in chart_cats],
-        text=[f"{v:.2f}h" for v in chart_vals], textposition="outside",
-        name="Actual Hours"
-    ))
-    # Target horizontal markers for each productive category
+    fig_day = go.Figure(data=[go.Bar(x=chart_cats, y=chart_vals, text=[f"{v:.2f}h" for v in chart_vals], textposition="outside")])
     for cat in PRODUCTIVE_TAGS:
-        if cat in chart_cats:
+        if cat in chart_cats and cat in DEFAULT_TARGETS:
             t_val = DEFAULT_TARGETS[cat]
             fig_day.add_trace(go.Scatter(
                 x=[cat], y=[t_val], mode="markers+text",
-                marker=dict(symbol="line-ew", size=45, line=dict(width=3, color="#facc15")),
-                text=[f"Target {t_val}h"], textposition="top center",
-                textfont=dict(color="#facc15", size=11),
-                showlegend=False, hoverinfo="text", hovertext=f"{cat} Target: {t_val}h"
+                marker=dict(symbol="line-ew", size=40, line=dict(width=3, color="#facc15")),
+                text=[f"Target {t_val}h"], textposition="top center", textfont=dict(color="#facc15", size=11),
+                showlegend=False
             ))
-
     fig_day.update_layout(
         title=f"Productive Hours vs. Target — {day['day']} {day['date']} (Sleep & Daily Life: {day_tag_totals['Sleep & Daily Life']:.1f}h)",
         height=290, margin=dict(l=15, r=15, t=45, b=20),
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        yaxis=dict(gridcolor="#334155")
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155")
     )
     st.plotly_chart(fig_day, use_container_width=True)
 
-    # 5. DAILY INCOME & EXPENSES
+    # Daily Income & Expenses with Category Tag List
     with st.expander("💰 Daily Income & Expenses", expanded=False):
         d_inc, d_exp, d_net = calc_day_finance(day)
         fc1, fc2, fc3 = st.columns(3)
@@ -1393,13 +1500,13 @@ elif st.session_state.view == "day":
 
         tx_df = pd.DataFrame(day.get("transactions", []))
         if tx_df.empty:
-            tx_df = pd.DataFrame([{"type": "Expense", "category": "Food", "description": "", "amount": 0.0}])
+            tx_df = pd.DataFrame([{"type": "Expense", "category": "Food and Utilities", "description": "", "amount": 0.0}])
 
         edited_tx = st.data_editor(
             tx_df, use_container_width=True, hide_index=True, num_rows="dynamic",
             column_config={
                 "type": st.column_config.SelectboxColumn("Type", options=["Income", "Expense"], required=True),
-                "category": st.column_config.TextColumn("Category"),
+                "category": st.column_config.SelectboxColumn("Category", options=EXPENSE_CATEGORIES, required=True),
                 "description": st.column_config.TextColumn("Description"),
                 "amount": st.column_config.NumberColumn("Amount (VND)", min_value=0.0, step=1000.0, format="%.0f")
             },
@@ -1410,8 +1517,8 @@ elif st.session_state.view == "day":
             for _, row in edited_tx.iterrows():
                 amt = float(row["amount"]) if pd.notna(row["amount"]) else 0.0
                 desc = str(row["description"]).strip() if pd.notna(row["description"]) else ""
-                cat = str(row["category"]).strip() if pd.notna(row["category"]) else ""
-                if amt == 0 and not desc and not cat:
+                cat = str(row["category"]) if str(row["category"]) in EXPENSE_CATEGORIES else "Other"
+                if amt == 0 and not desc:
                     continue
                 cleaned_tx.append({
                     "type": str(row["type"]) if str(row["type"]) in ["Income", "Expense"] else "Expense",
@@ -1422,18 +1529,14 @@ elif st.session_state.view == "day":
             st.success("Transactions saved!")
             st.rerun()
 
-    # Daily Direction & Notes (moved below chart)
-    with st.expander("📌 Daily Direction & Comments (High / Medium / Optional)", expanded=False):
+    with st.expander("📌 Daily Direction & Comments", expanded=False):
         new_high = st.text_area("🔴 High Priority:", value=day.get("high_priority", ""), height=60)
         new_med = st.text_area("🟡 Medium Priority:", value=day.get("med_priority", ""), height=60)
         new_low = st.text_area("🟢 Optional:", value=day.get("low_priority", ""), height=60)
         new_cmt = st.text_area("💬 Daily Comment:", value=day.get("comment", ""), height=60)
-        new_note = st.text_area("Reflection / Notes:", value=day.get("efficiency_note", ""), height=60)
+        new_note = st.text_area("Notes:", value=day.get("efficiency_note", ""), height=60)
         if st.button("💾 Save Daily Notes"):
-            day.update({
-                "high_priority": new_high, "med_priority": new_med,
-                "low_priority": new_low, "comment": new_cmt, "efficiency_note": new_note
-            })
+            day.update({"high_priority": new_high, "med_priority": new_med, "low_priority": new_low, "comment": new_cmt, "efficiency_note": new_note})
             save_data(data)
             st.success("Saved!")
             st.rerun()
