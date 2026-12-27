@@ -67,28 +67,24 @@ MIN_HOUR_GATE = {"Work Day": 6.5, "Flexible Day": 3.0, "Day Off": 0.0}
 STREAK_THRESHOLD = 80
 
 # ==========================================
-# JSON STRUCTURE & AUTO-SAVE ENGINE
+# AUTO-SAVE ENGINE
 # ==========================================
-# tracker_data.json schema:
-# {
-#   "monthly_goal": str,
-#   "daily_expense_limit": int,
-#   "fixed_budget": int,
-#   "ntfy_topic": str,
-#   "telegram_webhook": str,
-#   "months": { "January".."December": { "efficiency", "goal", "trackers": [...], ... } },
-#   "weeks": { "Week 1 (...)": [ { "date", "day", "day_type", "overview", "task_items": [...], "transactions": [...], "reflection": str } ] }
-# }
-
 def save_data(data):
-    """Writes the entire state dictionary to tracker_data.json immediately."""
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
 
 def auto_save():
-    """Callback attached to Streamlit widgets to persist st.session_state.data immediately."""
     if "data" in st.session_state:
         save_data(st.session_state.data)
+
+def parse_bedtime(bt_str):
+    try:
+        parts = str(bt_str).strip().split(":")
+        h = max(0, min(23, int(parts[0])))
+        m = max(0, min(59, int(parts[1])))
+        return h, m
+    except Exception:
+        return 23, 0
 
 def normalize_tag(tag):
     mapping = {
@@ -125,69 +121,87 @@ def apply_background(bg_base64=None, bg_url=None, opacity=0.84):
         st.markdown(f"<style>.stApp {{ {bg_css} background-size: cover; background-position: center; background-attachment: fixed; }}</style>", unsafe_allow_html=True)
 
 # ==========================================
-# MOBILE-FIRST DARK MODE CSS
+# MOBILE-FIRST DARK MODE CSS (+15% HOME SPACING & ENHANCED TYPOGRAPHY)
 # ==========================================
 st.markdown("""
 <style>
     html, body, .stApp { overflow-x: hidden; }
     .modern-bar-bg {
         background-color: #1e293b; border-radius: 999px;
-        height: 10px; width: 100%; overflow: hidden; margin: 3px 0 6px 0;
+        height: 10px; width: 100%; overflow: hidden; margin: 4px 0 8px 0;
     }
     .modern-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
-    .pct-badge { font-weight: 700; font-size: 0.85rem; }
+    .pct-badge { font-weight: 700; font-size: 0.88rem; }
 
-    /* Sleek 5px bottom line loading bar */
+    /* Sleek bottom line loading bar (6px for Day Details, 5px for compact cards) */
     .card-line-bg {
         width: 100%; height: 5px; border-radius: 999px;
         background: rgba(255, 255, 255, 0.08);
-        overflow: hidden; margin-top: 7px;
+        overflow: hidden; margin-top: 8px;
+    }
+    .card-line-bg-day {
+        width: 100%; height: 6px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden; margin: 6px 0 12px 0;
     }
     .card-line-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
 
     /* Horizontal Grids that NEVER stack on mobile */
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px 0; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 6px 0 10px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 12px 0 14px 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 8px 0 12px 0; }
     .stat-tile {
         background: rgba(18, 18, 22, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.10);
-        border-radius: 10px; padding: 8px 8px; text-align: center;
+        border-radius: 10px; padding: 10px 8px; text-align: center;
     }
-    .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; }
-    .stat-val { font-size: 1.05rem; font-weight: 800; color: #f8fafc; margin-top: 2px; }
+    .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; }
+    .stat-val { font-size: 1.12rem; font-weight: 800; color: #f8fafc; margin-top: 2px; }
 
-    /* Global Sticky Monthly Goal Banner */
+    /* Global Sticky Monthly Goal Banner — enlarged & bold */
     .goal-sticky {
-        background: rgba(15, 23, 42, 0.94);
-        border-left: 4px solid #38bdf8;
-        border-radius: 8px;
-        padding: 8px 12px;
-        margin-bottom: 8px;
-        font-size: 0.88rem;
+        background: rgba(15, 23, 42, 0.96);
+        border-left: 5px solid #38bdf8;
+        border-radius: 10px;
+        padding: 12px 15px;
+        margin-bottom: 14px;
+        font-size: 1.02rem;
         font-weight: 800;
         text-transform: uppercase;
+        letter-spacing: 0.4px;
         color: #f8fafc;
-        line-height: 1.35;
+        line-height: 1.4;
+    }
+
+    /* Home section spacing (+15%) & enlarged headings */
+    .home-spacer { height: 10px; }
+    .home-month-title {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: #f8fafc;
+        margin: 0 0 6px 0;
+        letter-spacing: -0.2px;
+    }
+    .home-section-heading {
+        font-size: 1.2rem;
+        font-weight: 800;
+        color: #e2e8f0;
+        margin: 12px 0 4px 0;
     }
 
     /* Cards */
-    .today-card {
-        background: linear-gradient(135deg, rgba(14, 116, 144, 0.28), rgba(18, 18, 22, 0.92));
-        border: 1.5px solid #38bdf8; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
-    }
     .hero-month-card {
         background: rgba(18, 18, 22, 0.90);
-        border: 1px solid rgba(56, 189, 248, 0.45);
-        border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+        border: 1.5px solid rgba(56, 189, 248, 0.50);
+        border-radius: 14px; padding: 15px 16px; margin: 12px 0 14px 0;
     }
     .compact-card {
         background: rgba(18, 18, 22, 0.86);
         border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px; padding: 9px 12px 8px 12px; margin-bottom: 6px;
+        border-radius: 10px; padding: 10px 12px 9px 12px; margin-bottom: 7px;
     }
     .compact-dim { opacity: 0.55; }
     .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .flex-wrap { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0; }
+    .flex-wrap { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 5px 0; }
 
     /* Badges */
     .status-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
@@ -210,11 +224,10 @@ st.markdown("""
 
     .fire-banner {
         background: linear-gradient(90deg, rgba(234,88,12,0.28), rgba(220,38,38,0.28));
-        border: 1px solid #f97316; border-radius: 8px; padding: 6px 10px;
-        color: #fdba74; font-weight: 800; text-align: center; font-size: 12px; margin-bottom: 8px;
+        border: 1px solid #f97316; border-radius: 8px; padding: 7px 10px;
+        color: #fdba74; font-weight: 800; text-align: center; font-size: 12px; margin: 8px 0 10px 0;
     }
 
-    /* Compact buttons & force 3-button row on mobile to stay horizontal at half height */
     .stButton > button {
         padding: 3px 8px !important;
         font-size: 12px !important;
@@ -243,10 +256,12 @@ st.markdown("""
             padding-right: 0.6rem !important;
             padding-top: 0.9rem !important;
         }
-        h1 { font-size: 1.32rem !important; margin-bottom: 0.25rem !important; }
-        h2 { font-size: 1.12rem !important; }
-        h3 { font-size: 0.98rem !important; }
-        .stat-val { font-size: 0.95rem !important; }
+        h1 { font-size: 1.4rem !important; font-weight: 800 !important; margin-bottom: 0.35rem !important; }
+        h2 { font-size: 1.2rem !important; font-weight: 800 !important; }
+        h3 { font-size: 1.04rem !important; font-weight: 700 !important; }
+        .goal-sticky { font-size: 0.94rem !important; padding: 10px 12px !important; }
+        .home-month-title { font-size: 1.32rem !important; }
+        .stat-val { font-size: 1.0rem !important; }
     }
 </style>
 """, unsafe_allow_html=True)
@@ -259,16 +274,17 @@ def get_modern_gradient(pct, force_red=False):
     else:
         return "linear-gradient(90deg, #10b981, #34d399)"
 
-def render_card_line_html(pct, force_red=False):
+def render_card_line_html(pct, force_red=False, day_mode=False):
     w = min(max(pct, 0), 100)
     grad = get_modern_gradient(pct, force_red=force_red)
-    return f'<div class="card-line-bg"><div class="card-line-fill" style="width:{w}%; background:{grad};"></div></div>'
+    cls = "card-line-bg-day" if day_mode else "card-line-bg"
+    return f'<div class="{cls}"><div class="card-line-fill" style="width:{w}%; background:{grad};"></div></div>'
 
 def render_modern_bar(label, pct, compact=False, force_red=False, extra_badge=""):
     color = get_modern_gradient(pct, force_red=force_red)
     height = "7px" if compact else "10px"
     width = min(max(pct, 0), 100)
-    lbl = f'<span style="font-size:0.82rem; color:#e2e8f0;">{label}</span>' if label else ""
+    lbl = f'<span style="font-size:0.84rem; color:#e2e8f0; font-weight:600;">{label}</span>' if label else ""
     html = (
         f'<div class="flex-between">{lbl}<span class="pct-badge">{pct}% {extra_badge}</span></div>'
         f'<div class="modern-bar-bg" style="height:{height};">'
@@ -277,7 +293,6 @@ def render_modern_bar(label, pct, compact=False, force_red=False, extra_badge=""
     st.markdown(html, unsafe_allow_html=True)
 
 def render_output_pills_full_html(trackers):
-    """Full (non-truncated) Monthly Output Commitments for Year View / Month Card."""
     if not trackers:
         return ""
     done_c = sum(1 for tr in trackers if float(tr.get("current", 0)) >= max(float(tr.get("target", 1)), 0.01))
@@ -459,51 +474,84 @@ def calc_streak_stats(data):
     return {"current": cur, "longest": max(streaks) if streaks else 0, "shortest": min(streaks) if streaks else 0}
 
 # ==========================================
-# CALENDAR (.ICS) & PUSH ALERT HELPERS
+# RFC 5545 DYNAMIC .ICS GENERATOR (08:00 AM ALARM)
 # ==========================================
-def generate_ics_for_day(day):
-    """Generates a standard .ics calendar file with 10-min reminder alarms for GMT+7."""
-    now_vn = get_now_vn()
+def ics_escape(text):
+    """Escapes special characters per RFC 5545."""
+    s = str(text)
+    s = s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    s = s.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+    return s
+
+def _build_vevent_for_day(day, year=2026):
     try:
         d_num, m_num = map(int, day["date"].split("/"))
-        dt_base = datetime(now_vn.year, m_num, d_num)
     except Exception:
-        dt_base = datetime(now_vn.year, now_vn.month, now_vn.day)
-    date_prefix = dt_base.strftime("%Y%m%d")
+        nv = get_now_vn()
+        d_num, m_num = nv.day, nv.month
+    ymd = f"{year:04d}{m_num:02d}{d_num:02d}"
+    dtstamp = get_now_vn().astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-    events = [
-        ("070000", "083000", "Morning Study (Pose / Expressions / Skills)"),
-        ("084500", "120000", "Main Work — Morning Block"),
-        ("133000", "164500", "Main Work — Afternoon Block"),
-        ("170000", "174500", "Sports / Dance / Run"),
-        ("191500", "200000", "Vocal Practice"),
-        ("230000", "233000", "Hard Bedtime (7.5h Sleep Target)"),
+    ev = evaluate_day(day)
+    items = day.get("task_items", [])
+    sleep_h = round(max(0.0, 24.0 - ev["logged_work_hours"]), 1)
+
+    summary = f"📋 Kế hoạch {day['date']}: {ev['total_tasks']} tasks ({ev['logged_work_hours']:.1f}h)"
+    desc_lines = [
+        f"Day Type: {day.get('day_type', 'Work Day')}",
+        f"Tiến độ: {ev['done_tasks']}/{ev['total_tasks']} tasks ({ev['pct']}%)",
+        f"Tổng giờ làm: {ev['logged_work_hours']:.1f}h | Giờ ngủ & sinh hoạt: {sleep_h:.1f}h",
+        "---",
+        "DANH SÁCH CÔNG VIỆC:"
     ]
+    for it in items:
+        mark = "[x]" if it.get("done", False) else "[ ]"
+        prio = str(it.get("priority", "Optional")).replace(" Priority", "")
+        hrs = float(it.get("hours", 0.0))
+        desc_lines.append(f"{mark} {it.get('name', '')} ({prio}, {hrs:.2f}h)")
+    if day.get("comment"):
+        desc_lines.append(f"Ghi chú: {day.get('comment')}")
+
+    return [
+        "BEGIN:VEVENT",
+        f"UID:{ymd}-0800-daily@lifetracker2026",
+        f"DTSTAMP:{dtstamp}",
+        f"DTSTART;TZID=Asia/Ho_Chi_Minh:{ymd}T080000",
+        f"DTEND;TZID=Asia/Ho_Chi_Minh:{ymd}T081500",
+        f"SUMMARY:{ics_escape(summary)}",
+        f"DESCRIPTION:{ics_escape(chr(10).join(desc_lines))}",
+        "BEGIN:VALARM",
+        "TRIGGER:PT0M",
+        "ACTION:DISPLAY",
+        f"DESCRIPTION:{ics_escape(summary)}",
+        "END:VALARM",
+        "END:VEVENT"
+    ]
+
+def generate_ics_for_days(days_list, year=2026):
+    """Generates RFC 5545 .ics calendar file for 1 day or a full week."""
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Duyhan//LifeTracker2026//EN",
+        "PRODID:-//Duyhan//LifeTracker2026//VN",
         "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VTIMEZONE",
+        "TZID:Asia/Ho_Chi_Minh",
+        "BEGIN:STANDARD",
+        "DTSTART:19700101T000000",
+        "TZOFFSETFROM:+0700",
+        "TZOFFSETTO:+0700",
+        "TZNAME:+07",
+        "END:STANDARD",
+        "END:VTIMEZONE",
     ]
-    for idx, (st_t, en_t, summary) in enumerate(events):
-        lines.extend([
-            "BEGIN:VEVENT",
-            f"UID:{date_prefix}-{idx}@lifetracker2026",
-            f"DTSTART;TZID=Asia/Ho_Chi_Minh:{date_prefix}T{st_t}",
-            f"DTEND;TZID=Asia/Ho_Chi_Minh:{date_prefix}T{en_t}",
-            f"SUMMARY:{summary}",
-            "BEGIN:VALARM",
-            "TRIGGER:-PT10M",
-            "ACTION:DISPLAY",
-            f"DESCRIPTION:Reminder: {summary}",
-            "END:VALARM",
-            "END:VEVENT"
-        ])
+    for d in days_list:
+        lines.extend(_build_vevent_for_day(d, year=year))
     lines.append("END:VCALENDAR")
-    return "\r\n".join(lines)
+    return "\r\n".join(lines) + "\r\n"
 
 def send_push_alert(data, message):
-    """Sends HTTP POST alert via ntfy.sh topic or Telegram webhook URL."""
     topic = str(data.get("ntfy_topic", "")).strip()
     webhook = str(data.get("telegram_webhook", "")).strip()
     sent = []
@@ -522,19 +570,34 @@ def send_push_alert(data, message):
     return sent
 
 # ==========================================
-# HTML/JS WIDGETS (URGENCY CLOCK & POMODORO)
+# HTML/JS WIDGETS (FUTURE-AWARE GMT+7 CLOCK)
 # ==========================================
-def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_min=0):
-    """Live GMT+7 urgency banner with enlarged, bold gradient Urgent Pressure %."""
+def render_live_urgency_clock(work_left_hours, ev_pct, selected_date_str, bedtime_str="23:00"):
+    """
+    Live countdown locked to GMT+7 (Asia/Ho_Chi_Minh).
+    Deadline = [selected_date_str (DD/MM) in current year] + [bedtime_str (HH:MM)].
+    Automatically adds +24h/+48h when viewing future dates!
+    """
+    bed_h, bed_m = parse_bedtime(bedtime_str)
+    nv = get_now_vn()
+    try:
+        d_num, m_num = map(int, selected_date_str.split("/"))
+    except Exception:
+        d_num, m_num = nv.day, nv.month
+    target_year = nv.year
+
+    # Exact UTC timestamp of target deadline (GMT+7 -> subtract 7h for UTC)
+    deadline_utc_ms = int((datetime(target_year, m_num, d_num, bed_h, bed_m, 0, tzinfo=VN_TZ)).timestamp() * 1000)
     pct_color = "#34d399" if ev_pct >= 85 else ("#fbbf24" if ev_pct >= 50 else "#f87171")
+
     html_code = f"""
     <div id="urgency-box" style="
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        padding: 10px 12px; border-radius: 12px; color: #f8fafc;
+        padding: 11px 13px; border-radius: 12px; color: #f8fafc;
         border: 1.5px solid #475569; background: #0f172a;">
-      <div style="display:grid; grid-template-columns: 1.15fr 0.85fr 1fr; gap:6px; align-items:center; text-align:center;">
+      <div style="display:grid; grid-template-columns: 1.2fr 0.85fr 0.95fr; gap:6px; align-items:center; text-align:center;">
         <div>
-          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">⏳ To {bedtime_hour:02d}:{bedtime_min:02d} (GMT+7)</div>
+          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">⏳ To {bed_h:02d}:{bed_m:02d} ({selected_date_str})</div>
           <div id="countdown" style="font-size:19px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
         </div>
         <div>
@@ -553,13 +616,10 @@ def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_
     </div>
     <script>
       const workLeft = {work_left_hours:.4f};
-      const bedH = {bedtime_hour};
-      const bedM = {bedtime_min};
-      function getNowGMT7() {{ return new Date(Date.now() + 7 * 3600 * 1000); }}
+      const deadlineMs = {deadline_utc_ms};
+
       function tick() {{
-        const vn = getNowGMT7();
-        const curSec = vn.getUTCHours() * 3600 + vn.getUTCMinutes() * 60 + vn.getUTCSeconds();
-        const diff = (bedH * 3600 + bedM * 60) - curSec;
+        const diff = Math.floor((deadlineMs - Date.now()) / 1000);
         const box = document.getElementById('urgency-box');
         const cd = document.getElementById('countdown');
         const pl = document.getElementById('pressure-label');
@@ -614,8 +674,8 @@ def render_heatmap(data, title="December Heatmap"):
         showscale=False, xgap=3, ygap=3
     ))
     fig.update_layout(
-        template="plotly_dark", title=dict(text=title, font=dict(size=13)), height=94,
-        margin=dict(l=4, r=4, t=26, b=18),
+        template="plotly_dark", title=dict(text=title, font=dict(size=16, color="#f8fafc")), height=102,
+        margin=dict(l=4, r=4, t=30, b=20),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         yaxis=dict(visible=False), xaxis=dict(tickfont=dict(color="#cbd5e1", size=9))
     )
@@ -693,7 +753,7 @@ DEFAULT_MONTHS = {
     for m in MONTH_NAMES
 }
 DEFAULT_MONTHS["December"].update({
-    "goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5h (23:00-06:30).",
+    "goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5h.",
     "skills_target": 30.0, "world_target": 8.0, "exp_target": 12.0, "work_target": 65.0,
     "trackers": [
         {"name": "Sách", "unit": "trang", "current": 0, "target": 200, "step": 15},
@@ -704,7 +764,8 @@ DEFAULT_MONTHS["December"].update({
 })
 
 DEFAULT_DATA = {
-    "monthly_goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5 hours (23:00 - 06:30).",
+    "monthly_goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5h.",
+    "bedtime": "23:00",
     "standard_work_hours": 6.5, "daily_expense_limit": 200000, "fixed_budget": 10000000,
     "ntfy_topic": "", "telegram_webhook": "",
     "bg_url": "", "bg_opacity": 0.84, "months": DEFAULT_MONTHS,
@@ -731,6 +792,7 @@ DEFAULT_DATA = {
 
 def ensure_schema(loaded):
     loaded.setdefault("monthly_goal", DEFAULT_DATA["monthly_goal"])
+    loaded.setdefault("bedtime", "23:00")
     loaded.setdefault("standard_work_hours", 6.5)
     loaded.setdefault("daily_expense_limit", 200000)
     loaded.setdefault("fixed_budget", 10000000)
@@ -787,6 +849,7 @@ today_str = get_today_str_vn()
 streak_info = calc_streak_stats(data)
 tw, ti, td_today = find_today_entry(data, today_str)
 ev_today = evaluate_day(td_today) if td_today else {"work_left_hours": 0.0, "pct": 0}
+bedtime_val = data.get("bedtime", "23:00")
 
 # ==========================================
 # SIDEBAR
@@ -795,6 +858,14 @@ with st.sidebar:
     st.title("⚙️ Controls")
     st.caption(f"🕒 GMT+7: {now_vn.strftime('%d/%m/%Y %H:%M')}")
     show_pressure = st.toggle("Show Pressure Alert", value=True)
+    show_week_comments = st.toggle("Show Comments in Week View", value=True)
+
+    # Bedtime setting (auto-saved, applies globally to Live Urgency Clock)
+    def _upd_bedtime():
+        data["bedtime"] = st.session_state._bedtime_in
+        auto_save()
+    st.text_input("🌙 Bedtime (HH:MM, GMT+7)", value=bedtime_val, key="_bedtime_in", on_change=_upd_bedtime)
+
     st.divider()
     if st.button("🏠 Home", use_container_width=True):
         st.session_state.view = "home"; st.rerun()
@@ -860,22 +931,22 @@ elif data.get("bg_url"):
     apply_background(bg_url=data.get("bg_url"), opacity=data.get("bg_opacity", 0.84))
 
 # ==========================================
-# GLOBAL STICKY HEADER (PINNED ON ALL PAGES)
+# GLOBAL STICKY HEADER
 # ==========================================
 dec_goal_text = data["months"]["December"].get("goal") or data.get("monthly_goal", "")
 st.markdown(f'<div class="goal-sticky">🎯 DECEMBER GOAL: {dec_goal_text}</div>', unsafe_allow_html=True)
 
 if show_pressure and st.session_state.view in ("home", "month", "week"):
-    render_live_urgency_clock(ev_today["work_left_hours"], ev_today["pct"], bedtime_hour=23, bedtime_min=0)
+    render_live_urgency_clock(ev_today["work_left_hours"], ev_today["pct"], today_str, bedtime_str=bedtime_val)
 
 # ==========================================
-# 1. HOME VIEW (ACTION FIRST)
+# 1. HOME VIEW (+15% SPACING & ENLARGED TYPOGRAPHY)
 # ==========================================
 if st.session_state.view == "home":
-    # Heatmap
-    render_heatmap(data, "December Heatmap")
+    st.markdown('<div class="home-spacer"></div>', unsafe_allow_html=True)
+    render_heatmap(data, "December 2026 Heatmap")
 
-    # 3 Streak Metrics ALWAYS on 1 horizontal row RIGHT BELOW Heatmap
+    st.markdown('<div class="home-spacer"></div>', unsafe_allow_html=True)
     st.markdown(
         f'<div class="grid-3">'
         f'<div class="stat-tile"><div class="stat-label">🔥 Current</div><div class="stat-val">{streak_info["current"]}d</div></div>'
@@ -887,7 +958,7 @@ if st.session_state.view == "home":
     if streak_info["current"] > 10 or streak_info["longest"] > 10:
         st.markdown('<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>', unsafe_allow_html=True)
 
-    # Go to Today button RIGHT BELOW Streak
+    st.markdown('<div class="home-spacer"></div>', unsafe_allow_html=True)
     if td_today is not None:
         if st.button(f"🚀 Go to Today ({td_today['day']} {td_today['date']} • {ev_today['pct']}%)", use_container_width=True, type="primary"):
             st.session_state.selected_week = tw
@@ -895,7 +966,7 @@ if st.session_state.view == "home":
             st.session_state.view = "day"
             st.rerun()
 
-    # Current Month Card (December) with editable Main Goal (auto-save)
+    st.markdown('<div class="home-spacer"></div>', unsafe_allow_html=True)
     dec_actuals = calc_month_pillar_actuals(data)
     dec_info = data["months"]["December"]
     dec_ws, dec_p_pcts, dec_weak = calc_weighted_month_score(dec_actuals, dec_info)
@@ -906,7 +977,7 @@ if st.session_state.view == "home":
     daily_limit = int(data.get("daily_expense_limit", 200000))
 
     st.markdown('<div class="hero-month-card">', unsafe_allow_html=True)
-    st.markdown("**⭐ December 2026** <span style='font-size:11px; color:#38bdf8;'>(Current Month)</span>", unsafe_allow_html=True)
+    st.markdown('<div class="home-month-title">⭐ December 2026</div>', unsafe_allow_html=True)
     def _upd_dec_goal():
         dec_info["goal"] = st.session_state._dec_goal_home
         data["monthly_goal"] = st.session_state._dec_goal_home
@@ -921,7 +992,7 @@ if st.session_state.view == "home":
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # Whole Year Overview inside Expander with FULL Monthly Output Commitments
+    st.markdown('<div class="home-spacer"></div>', unsafe_allow_html=True)
     with st.expander("📅 Xem tổng quan cả năm (Year View)", expanded=False):
         w_list, mw_l, sk_l, ex_l, in_l, inc_l, exp_l = [], [], [], [], [], [], []
         for mn in MONTH_NAMES:
@@ -966,13 +1037,11 @@ if st.session_state.view == "home":
 # 2. MONTH VIEW
 # ==========================================
 elif st.session_state.view == "month":
-    # Button placed ABOVE the title "December 2026"
     if st.button("Open December Month", use_container_width=True, type="primary"):
         st.session_state.view = "home"
         st.rerun()
     st.title("📅 December 2026")
 
-    # 1. WEEKLY & VERDICT
     st.subheader("📊 Weekly & Verdict")
     for w_name, days in data["weeks"].items():
         w_eff = calc_week_efficiency(days)
@@ -991,7 +1060,6 @@ elif st.session_state.view == "month":
             st.session_state.view = "week"
             st.rerun()
 
-    # 2. EXPENSES
     st.divider()
     st.subheader("💰 Expenses")
     all_days = get_all_days_sorted(data)
@@ -1035,12 +1103,7 @@ elif st.session_state.view == "month":
         st.error(f"🚨 Over limit: {days_over} day(s) | +{total_over:,.0f} ₫")
 
     fig_line = go.Figure()
-    fig_line.add_trace(go.Scatter(
-        x=exp_dates, y=exp_vals, mode="lines+markers",
-        line=dict(color="#38bdf8", width=2),
-        marker=dict(color=exp_colors, size=9, line=dict(width=1, color="#0f172a")),
-        hovertext=exp_hovers, hoverinfo="text", name="Expenses"
-    ))
+    fig_line.add_trace(go.Scatter(x=exp_dates, y=exp_vals, mode="lines+markers", line=dict(color="#38bdf8", width=2), marker=dict(color=exp_colors, size=9, line=dict(width=1, color="#0f172a")), hovertext=exp_hovers, hoverinfo="text", name="Expenses"))
     fig_line.add_hline(y=daily_l, line_dash="dash", line_color="#facc15", annotation_text=f"Limit {daily_l:,.0f}", annotation_font_color="#facc15")
     fig_line.update_layout(template="plotly_dark", title="Daily Expenses Trend (VND)", height=245, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
     st.plotly_chart(fig_line, use_container_width=True)
@@ -1050,7 +1113,6 @@ elif st.session_state.view == "month":
     fig_cat.update_layout(template="plotly_dark", title="Expenses by Category", height=225, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
     st.plotly_chart(fig_cat, use_container_width=True)
 
-    # 3. MONTHLY OUTPUT COMMITMENTS (3 tiny buttons forced onto 1 horizontal row)
     st.divider()
     st.subheader("🎯 Monthly Output Commitments")
     days_in_month = calendar.monthrange(now_vn.year, now_vn.month)[1]
@@ -1119,7 +1181,7 @@ elif st.session_state.view == "month":
                 auto_save(); st.rerun()
 
 # ==========================================
-# 3. WEEK VIEW (WITH EDITABLE DAILY OVERVIEW)
+# 3. WEEK VIEW (TASK COUNT + TOGGLEABLE COMMENTS + BULK .ICS)
 # ==========================================
 elif st.session_state.view == "week":
     w_name = st.session_state.selected_week
@@ -1138,6 +1200,16 @@ elif st.session_state.view == "week":
         unsafe_allow_html=True
     )
 
+    # Bulk export whole week .ics (08:00 AM daily alarm)
+    st.download_button(
+        "📅 Xuất lịch cả tuần (.ics — báo 8h sáng mỗi ngày)",
+        data=generate_ics_for_days(days, year=now_vn.year).encode("utf-8"),
+        file_name=f"weekly_schedule_{w_name[:6].replace(' ','_')}.ics",
+        mime="text/calendar",
+        use_container_width=True
+    )
+    st.caption("Tải file xong, mở calendar.google.com → Cài đặt → Nhập & Xuất để đưa thẳng vào lịch chính của bạn.")
+
     for i, d in enumerate(days):
         ev = evaluate_day(d)
         is_today = (d["date"] == today_str)
@@ -1148,16 +1220,20 @@ elif st.session_state.view == "week":
             f'<div class="compact-card" style="{border}">'
             f'<div class="flex-between">'
             f'<div><b>{"⭐ TODAY " if is_today else ""}{d["day"]} {d["date"]}</b> &nbsp;{get_day_type_badge(dt)}</div>'
-            f'<div style="font-size:12px;"><b>{ev["logged_work_hours"]:.1f}/{ev["target_hours"]:.1f}h</b> • <b>{ev["pct"]}%</b>{fail_txt}</div>'
+            f'<div style="font-size:12px;"><b>{ev["done_tasks"]}/{ev["total_tasks"]} tasks</b> • <b>{ev["logged_work_hours"]:.1f}h</b> • <b>{ev["pct"]}%</b>{fail_txt}</div>'
             f'</div>'
             f'{render_card_line_html(ev["pct"], force_red=ev["failed_high"])}</div>',
             unsafe_allow_html=True
         )
-        # Editable daily overview (auto-save)
         def _upd_ov(idx=i):
-            days[idx]["overview"] = st.session_state[f"_wk_ov_{w_name}_{idx}"]
-            auto_save()
-        st.text_input("Daily Overview", value=d.get("overview", ""), key=f"_wk_ov_{w_name}_{i}", label_visibility="collapsed", placeholder="Quick plan / overview for the day...", on_change=_upd_ov)
+            days[idx]["overview"] = st.session_state[f"_wk_ov_{w_name}_{idx}"]; auto_save()
+        st.text_input("Overview", value=d.get("overview", ""), key=f"_wk_ov_{w_name}_{i}", label_visibility="collapsed", placeholder="Daily plan / overview...", on_change=_upd_ov)
+
+        if show_week_comments:
+            def _upd_wcmt(idx=i):
+                days[idx]["comment"] = st.session_state[f"_wk_cmt_{w_name}_{idx}"]; auto_save()
+            st.text_input("Comment", value=d.get("comment", ""), key=f"_wk_cmt_{w_name}_{i}", label_visibility="collapsed", placeholder="💬 Comment / note...", on_change=_upd_wcmt)
+
         if st.button(f"Open {d['day']} {d['date']}", key=f"wk_d_{i}", use_container_width=True):
             st.session_state.selected_day_idx = i
             st.session_state.view = "day"
@@ -1171,7 +1247,7 @@ elif st.session_state.view == "week":
         st.plotly_chart(fig_p, use_container_width=True)
 
 # ==========================================
-# 4. DAY DETAILS (EXACT REQUIRED ORDER)
+# 4. DAY DETAILS (RESTORED 6PX LOADING % + FUTURE-AWARE CLOCK + .ICS)
 # ==========================================
 elif st.session_state.view == "day":
     w_name = st.session_state.selected_week
@@ -1183,31 +1259,33 @@ elif st.session_state.view == "day":
     st.button(f"⬅️ {w_name}", on_click=lambda: setattr(st.session_state, "view", "week"))
 
     ev = evaluate_day(day)
-    # 1. Live Urgency Clock & Work Left ABOVE Day Title
-    render_live_urgency_clock(ev["work_left_hours"], ev["pct"], bedtime_hour=23, bedtime_min=0)
+    # 1. Future-aware Live Urgency Clock ABOVE Day Title
+    render_live_urgency_clock(ev["work_left_hours"], ev["pct"], day["date"], bedtime_str=bedtime_val)
 
-    # 2. Day Title
+    # 2. Day Title + RESTORED 6px sleek Loading % bar
     st.title(f"📝 {day['day']} {day['date']}")
+    st.markdown(render_card_line_html(ev["pct"], force_red=ev["failed_high"], day_mode=True), unsafe_allow_html=True)
 
     # 3. Day Type directly below date (auto-save)
     cur_dt = day.get("day_type", "Work Day")
     def _upd_dt():
-        day["day_type"] = st.session_state[f"_dt_{day['date']}"]
-        auto_save()
+        day["day_type"] = st.session_state[f"_dt_{day['date']}"]; auto_save()
     st.selectbox("Day Type:", DAY_TYPE_OPTIONS, index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0, key=f"_dt_{day['date']}", on_change=_upd_dt)
 
     if ev["gate_locked"]:
         st.warning(f"🔒 Hour Gate: {ev['logged_work_hours']:.1f}h < {ev['target_hours']:.1f}h (capped 70%).")
 
-    # 4. Specific Task Checklist (AUTO-SAVE) + .ics calendar export
+    # 4. Specific Task Checklist (AUTO-SAVE) + Dynamic .ics Export
     st.subheader("✅ Specific Task Checklist")
     st.download_button(
-        "📅 Xuất lịch hôm nay (.ics)",
-        data=generate_ics_for_day(day).encode("utf-8"),
+        f"📅 Xuất lịch {day['date']} (.ics — báo 8h sáng)",
+        data=generate_ics_for_days([day], year=now_vn.year).encode("utf-8"),
         file_name=f"schedule_{day['date'].replace('/','-')}.ics",
         mime="text/calendar",
         use_container_width=True
     )
+    st.caption("Tải file xong, mở calendar.google.com → Cài đặt → Nhập & Xuất để đưa thẳng vào lịch chính của bạn.")
+
     task_df = pd.DataFrame(day.get("task_items", []))
     if task_df.empty:
         task_df = pd.DataFrame([make_task("New task", "High Priority", "Main Work", 1.0)])
@@ -1282,6 +1360,5 @@ elif st.session_state.view == "day":
     # 7. Mandatory Self-Reflection (LAST)
     st.subheader("⚠️ Mandatory Self Reflection")
     def _upd_refl():
-        day["reflection"] = st.session_state[f"_rf_{day['date']}"]
-        auto_save()
+        day["reflection"] = st.session_state[f"_rf_{day['date']}"]; auto_save()
     st.text_area("Why did today succeed or fall short?", value=day.get("reflection", ""), key=f"_rf_{day['date']}", height=70, on_change=_upd_refl)
