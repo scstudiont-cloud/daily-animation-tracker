@@ -1620,4 +1620,24 @@ elif st.session_state.view == "day":
             desc = str(r["description"]).strip() if pd.notna(r["description"]) else ""
             if amt == 0 and not desc:
                 continue
-            c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category
+            c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category": str(r["category"]) if str(r["category"]) in EXPENSE_CATEGORIES else "Other", "description": desc, "amount": amt})
+        if c_tx != day.get("transactions", []):
+            day["transactions"] = c_tx
+            auto_save()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="panel-alt">', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title panel-title-amber">📊 PRODUCTIVE HOURS CHART</div>', unsafe_allow_html=True)
+    dt_totals = calc_day_hours_by_tag(day)
+    vals = [dt_totals[k] for k in PRODUCTIVE_TAGS]
+    fig_d = go.Figure(data=[go.Bar(x=PRODUCTIVE_TAGS, y=vals, text=[f"{v:.1f}h" for v in vals], textposition="outside")])
+    fig_d.update_layout(template="plotly_dark", height=250, margin=dict(l=8, r=8, t=20, b=16), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    st.plotly_chart(fig_d, use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title panel-title-red">⚠️ MANDATORY SELF REFLECTION</div>', unsafe_allow_html=True)
+    def _upd_refl():
+        day["reflection"] = st.session_state[f"_rf_{day['date']}"]; auto_save()
+    st.text_area("Why did today succeed or fall short?", value=day.get("reflection", ""), key=f"_rf_{day['date']}", height=80, on_change=_upd_refl)
+    st.markdown('</div>', unsafe_allow_html=True)
