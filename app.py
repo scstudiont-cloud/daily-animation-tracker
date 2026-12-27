@@ -8,9 +8,12 @@ import os
 import base64
 import copy
 import calendar
+import urllib.request
 from datetime import datetime, timezone, timedelta
 
-# --- TIMEZONE (GMT+7 / Asia/Ho_Chi_Minh) ---
+# ==========================================
+# TIMEZONE (GMT+7 / Asia/Ho_Chi_Minh)
+# ==========================================
 try:
     from zoneinfo import ZoneInfo
     VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -18,7 +21,7 @@ except Exception:
     VN_TZ = timezone(timedelta(hours=7))
 
 def get_now_vn():
-    """Always returns current datetime in GMT+7 (Asia/Ho_Chi_Minh)."""
+    """Returns current datetime locked to GMT+7 (Asia/Ho_Chi_Minh)."""
     return datetime.now(VN_TZ)
 
 def get_today_str_vn():
@@ -29,7 +32,9 @@ def get_today_iso_vn():
     """Returns YYYY-MM-DD string for today in GMT+7."""
     return get_now_vn().strftime("%Y-%m-%d")
 
-# --- PAGE CONFIG ---
+# ==========================================
+# PAGE CONFIG & CONSTANTS
+# ==========================================
 st.set_page_config(page_title="Animation & Life Tracker 2026", layout="wide", page_icon="🎯")
 
 DATA_FILE = "tracker_data.json"
@@ -61,7 +66,30 @@ DAY_TYPE_OPTIONS = ["Work Day", "Day Off", "Flexible Day"]
 MIN_HOUR_GATE = {"Work Day": 6.5, "Flexible Day": 3.0, "Day Off": 0.0}
 STREAK_THRESHOLD = 80
 
-# --- HELPERS ---
+# ==========================================
+# JSON STRUCTURE & AUTO-SAVE ENGINE
+# ==========================================
+# tracker_data.json schema:
+# {
+#   "monthly_goal": str,
+#   "daily_expense_limit": int,
+#   "fixed_budget": int,
+#   "ntfy_topic": str,
+#   "telegram_webhook": str,
+#   "months": { "January".."December": { "efficiency", "goal", "trackers": [...], ... } },
+#   "weeks": { "Week 1 (...)": [ { "date", "day", "day_type", "overview", "task_items": [...], "transactions": [...], "reflection": str } ] }
+# }
+
+def save_data(data):
+    """Writes the entire state dictionary to tracker_data.json immediately."""
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=4)
+
+def auto_save():
+    """Callback attached to Streamlit widgets to persist st.session_state.data immediately."""
+    if "data" in st.session_state:
+        save_data(st.session_state.data)
+
 def normalize_tag(tag):
     mapping = {
         "Skills & Knowledge": "Core Skills",
@@ -96,7 +124,9 @@ def apply_background(bg_base64=None, bg_url=None, opacity=0.84):
     if bg_css:
         st.markdown(f"<style>.stApp {{ {bg_css} background-size: cover; background-position: center; background-attachment: fixed; }}</style>", unsafe_allow_html=True)
 
-# --- MOBILE-FIRST DARK MODE CSS ---
+# ==========================================
+# MOBILE-FIRST DARK MODE CSS
+# ==========================================
 st.markdown("""
 <style>
     html, body, .stApp { overflow-x: hidden; }
@@ -107,32 +137,43 @@ st.markdown("""
     .modern-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
     .pct-badge { font-weight: 700; font-size: 0.85rem; }
 
-    /* Sleek 5px bottom line loading bar inside Compact Row Cards */
+    /* Sleek 5px bottom line loading bar */
     .card-line-bg {
         width: 100%; height: 5px; border-radius: 999px;
         background: rgba(255, 255, 255, 0.08);
         overflow: hidden; margin-top: 7px;
     }
-    .card-line-fill {
-        height: 100%; border-radius: 999px;
-        transition: width 0.3s ease;
-    }
+    .card-line-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
 
     /* Horizontal Grids that NEVER stack on mobile */
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px 0; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 12px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 6px 0 10px 0; }
     .stat-tile {
         background: rgba(18, 18, 22, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.10);
-        border-radius: 10px; padding: 8px 10px; text-align: center;
+        border-radius: 10px; padding: 8px 8px; text-align: center;
     }
     .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; }
     .stat-val { font-size: 1.05rem; font-weight: 800; color: #f8fafc; margin-top: 2px; }
 
+    /* Global Sticky Monthly Goal Banner */
+    .goal-sticky {
+        background: rgba(15, 23, 42, 0.94);
+        border-left: 4px solid #38bdf8;
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        font-size: 0.88rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        color: #f8fafc;
+        line-height: 1.35;
+    }
+
     /* Cards */
     .today-card {
         background: linear-gradient(135deg, rgba(14, 116, 144, 0.28), rgba(18, 18, 22, 0.92));
-        border: 1.5px solid #38bdf8; border-radius: 12px; padding: 11px 14px 10px 14px; margin-bottom: 8px;
+        border: 1.5px solid #38bdf8; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
     }
     .hero-month-card {
         background: rgba(18, 18, 22, 0.90);
@@ -148,11 +189,8 @@ st.markdown("""
     .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .flex-wrap { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0; }
 
-    /* Badges & Pills */
-    .status-badge {
-        display: inline-block; padding: 2px 7px; border-radius: 999px;
-        font-size: 11px; font-weight: 700; white-space: nowrap;
-    }
+    /* Badges */
+    .status-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
     .verdict-S { background: #14532d; color: #4ade80; border: 1px solid #22c55e; }
     .verdict-A { background: #1e3a8a; color: #60a5fa; border: 1px solid #3b82f6; }
     .verdict-B { background: #713f12; color: #facc15; border: 1px solid #eab308; }
@@ -164,7 +202,7 @@ st.markdown("""
 
     .out-pill {
         display: inline-block; padding: 2px 7px; border-radius: 999px;
-        font-size: 11px; font-weight: 600; white-space: nowrap;
+        font-size: 11px; font-weight: 600; white-space: normal;
         background: rgba(51, 65, 85, 0.78); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.12);
     }
     .out-pill-done { background: rgba(22, 163, 74, 0.28); color: #86efac; border: 1px solid #22c55e; }
@@ -175,33 +213,45 @@ st.markdown("""
         border: 1px solid #f97316; border-radius: 8px; padding: 6px 10px;
         color: #fdba74; font-weight: 800; text-align: center; font-size: 12px; margin-bottom: 8px;
     }
-    .goal-banner {
-        background: rgba(15, 23, 42, 0.92); border-left: 4px solid #38bdf8;
-        border-radius: 8px; padding: 8px 12px; margin-bottom: 10px;
-        font-size: 0.85rem; font-weight: 800; text-transform: uppercase; color: #f8fafc;
-    }
+
+    /* Compact buttons & force 3-button row on mobile to stay horizontal at half height */
     .stButton > button {
-        padding: 2px 8px !important;
+        padding: 3px 8px !important;
         font-size: 12px !important;
         min-height: 28px !important;
         border-radius: 8px !important;
     }
+    div[data-testid="stHorizontalBlock"]:has(.tiny-btn-marker) {
+        flex-wrap: nowrap !important;
+        gap: 4px !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.tiny-btn-marker) > div[data-testid="column"] {
+        min-width: 0 !important;
+        flex: 1 1 0 !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.tiny-btn-marker) .stButton > button {
+        padding: 1px 4px !important;
+        font-size: 11px !important;
+        min-height: 24px !important;
+        height: 24px !important;
+        line-height: 1 !important;
+    }
+
     @media (max-width: 768px) {
         .block-container {
             padding-left: 0.6rem !important;
             padding-right: 0.6rem !important;
-            padding-top: 1.0rem !important;
+            padding-top: 0.9rem !important;
         }
-        h1 { font-size: 1.35rem !important; margin-bottom: 0.3rem !important; }
-        h2 { font-size: 1.15rem !important; }
-        h3 { font-size: 1.0rem !important; }
+        h1 { font-size: 1.32rem !important; margin-bottom: 0.25rem !important; }
+        h2 { font-size: 1.12rem !important; }
+        h3 { font-size: 0.98rem !important; }
         .stat-val { font-size: 0.95rem !important; }
     }
 </style>
 """, unsafe_allow_html=True)
 
 def get_modern_gradient(pct, force_red=False):
-    """Modern gradient thresholds: >=85% emerald/cyan, 50-84% warm amber, <50% red/coral."""
     if force_red or pct < 50:
         return "linear-gradient(90deg, #ef4444, #f87171)"
     elif pct < 85:
@@ -210,7 +260,6 @@ def get_modern_gradient(pct, force_red=False):
         return "linear-gradient(90deg, #10b981, #34d399)"
 
 def render_card_line_html(pct, force_red=False):
-    """Returns HTML for sleek 5px bottom line loading bar."""
     w = min(max(pct, 0), 100)
     grad = get_modern_gradient(pct, force_red=force_red)
     return f'<div class="card-line-bg"><div class="card-line-fill" style="width:{w}%; background:{grad};"></div></div>'
@@ -227,18 +276,20 @@ def render_modern_bar(label, pct, compact=False, force_red=False, extra_badge=""
     )
     st.markdown(html, unsafe_allow_html=True)
 
-def render_output_pills_html(trackers):
+def render_output_pills_full_html(trackers):
+    """Full (non-truncated) Monthly Output Commitments for Year View / Month Card."""
     if not trackers:
         return ""
     done_c = sum(1 for tr in trackers if float(tr.get("current", 0)) >= max(float(tr.get("target", 1)), 0.01))
-    pills = [f'<span class="out-pill out-pill-sum">🎯 {done_c}/{len(trackers)} xong</span>']
+    pills = [f'<span class="out-pill out-pill-sum">🎯 {done_c}/{len(trackers)} done</span>']
     for tr in trackers:
         cur_v = float(tr.get("current", 0))
         tgt_v = max(float(tr.get("target", 1)), 0.01)
+        unit = tr.get("unit", "unit")
         pct = min(round((cur_v / tgt_v) * 100), 100)
-        name = str(tr.get("name", ""))[:10]
+        name = str(tr.get("name", "")).strip()
         cls = "out-pill out-pill-done" if pct >= 100 else "out-pill"
-        pills.append(f'<span class="{cls}">{name}: {pct}%</span>')
+        pills.append(f'<span class="{cls}">{name}: {cur_v:g}/{tgt_v:g} {unit} ({pct}%)</span>')
     return f'<div class="flex-wrap">{"".join(pills)}</div>'
 
 def get_weekly_verdict(pct):
@@ -260,7 +311,9 @@ def get_day_type_badge(dt):
         return '<span class="status-badge type-flex">Flex</span>'
     return '<span class="status-badge type-work">Work</span>'
 
-# --- CORE CALCULATIONS ---
+# ==========================================
+# CORE CALCULATIONS
+# ==========================================
 def evaluate_day(day):
     items = day.get("task_items", [])
     dtype = day.get("day_type", "Work Day")
@@ -405,7 +458,148 @@ def calc_streak_stats(data):
             break
     return {"current": cur, "longest": max(streaks) if streaks else 0, "shortest": min(streaks) if streaks else 0}
 
-# --- HTML/JS WIDGETS ---
+# ==========================================
+# CALENDAR (.ICS) & PUSH ALERT HELPERS
+# ==========================================
+def generate_ics_for_day(day):
+    """Generates a standard .ics calendar file with 10-min reminder alarms for GMT+7."""
+    now_vn = get_now_vn()
+    try:
+        d_num, m_num = map(int, day["date"].split("/"))
+        dt_base = datetime(now_vn.year, m_num, d_num)
+    except Exception:
+        dt_base = datetime(now_vn.year, now_vn.month, now_vn.day)
+    date_prefix = dt_base.strftime("%Y%m%d")
+
+    events = [
+        ("070000", "083000", "Morning Study (Pose / Expressions / Skills)"),
+        ("084500", "120000", "Main Work — Morning Block"),
+        ("133000", "164500", "Main Work — Afternoon Block"),
+        ("170000", "174500", "Sports / Dance / Run"),
+        ("191500", "200000", "Vocal Practice"),
+        ("230000", "233000", "Hard Bedtime (7.5h Sleep Target)"),
+    ]
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Duyhan//LifeTracker2026//EN",
+        "CALSCALE:GREGORIAN",
+    ]
+    for idx, (st_t, en_t, summary) in enumerate(events):
+        lines.extend([
+            "BEGIN:VEVENT",
+            f"UID:{date_prefix}-{idx}@lifetracker2026",
+            f"DTSTART;TZID=Asia/Ho_Chi_Minh:{date_prefix}T{st_t}",
+            f"DTEND;TZID=Asia/Ho_Chi_Minh:{date_prefix}T{en_t}",
+            f"SUMMARY:{summary}",
+            "BEGIN:VALARM",
+            "TRIGGER:-PT10M",
+            "ACTION:DISPLAY",
+            f"DESCRIPTION:Reminder: {summary}",
+            "END:VALARM",
+            "END:VEVENT"
+        ])
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines)
+
+def send_push_alert(data, message):
+    """Sends HTTP POST alert via ntfy.sh topic or Telegram webhook URL."""
+    topic = str(data.get("ntfy_topic", "")).strip()
+    webhook = str(data.get("telegram_webhook", "")).strip()
+    sent = []
+    if topic:
+        url = f"https://ntfy.sh/{topic}" if not topic.startswith("http") else topic
+        req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST")
+        req.add_header("Title", "Life Tracker 2026 Alert")
+        with urllib.request.urlopen(req, timeout=8):
+            sent.append("ntfy.sh")
+    if webhook:
+        payload = json.dumps({"text": message}).encode("utf-8")
+        req = urllib.request.Request(webhook, data=payload, method="POST")
+        req.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(req, timeout=8):
+            sent.append("Webhook")
+    return sent
+
+# ==========================================
+# HTML/JS WIDGETS (URGENCY CLOCK & POMODORO)
+# ==========================================
+def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_min=0):
+    """Live GMT+7 urgency banner with enlarged, bold gradient Urgent Pressure %."""
+    pct_color = "#34d399" if ev_pct >= 85 else ("#fbbf24" if ev_pct >= 50 else "#f87171")
+    html_code = f"""
+    <div id="urgency-box" style="
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        padding: 10px 12px; border-radius: 12px; color: #f8fafc;
+        border: 1.5px solid #475569; background: #0f172a;">
+      <div style="display:grid; grid-template-columns: 1.15fr 0.85fr 1fr; gap:6px; align-items:center; text-align:center;">
+        <div>
+          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">⏳ To {bedtime_hour:02d}:{bedtime_min:02d} (GMT+7)</div>
+          <div id="countdown" style="font-size:19px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
+        </div>
+        <div>
+          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Work Left</div>
+          <div style="font-size:19px; font-weight:800;">{work_left_hours:.1f}h</div>
+        </div>
+        <div>
+          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Efficiency</div>
+          <div style="font-size:19px; font-weight:800; color:{pct_color};">{ev_pct}%</div>
+        </div>
+      </div>
+      <div style="margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.10); display:flex; justify-content:space-between; align-items:center;">
+        <span id="pressure-label" style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">PRESSURE ALERT</span>
+        <span id="pressure-big" style="font-size:26px; font-weight:900; line-height:1; background:linear-gradient(90deg,#fb923c,#ef4444); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">--%</span>
+      </div>
+    </div>
+    <script>
+      const workLeft = {work_left_hours:.4f};
+      const bedH = {bedtime_hour};
+      const bedM = {bedtime_min};
+      function getNowGMT7() {{ return new Date(Date.now() + 7 * 3600 * 1000); }}
+      function tick() {{
+        const vn = getNowGMT7();
+        const curSec = vn.getUTCHours() * 3600 + vn.getUTCMinutes() * 60 + vn.getUTCSeconds();
+        const diff = (bedH * 3600 + bedM * 60) - curSec;
+        const box = document.getElementById('urgency-box');
+        const cd = document.getElementById('countdown');
+        const pl = document.getElementById('pressure-label');
+        const pb = document.getElementById('pressure-big');
+        if (diff <= 0) {{
+          cd.textContent = "00:00:00";
+          box.style.background = workLeft > 0 ? "#450a0a" : "#052e16";
+          box.style.borderColor = workLeft > 0 ? "#ef4444" : "#22c55e";
+          pl.textContent = workLeft > 0 ? "OVERDUE!" : "DONE — SLEEP!";
+          pb.textContent = workLeft > 0 ? "100%+" : "0%";
+          return;
+        }}
+        const h = Math.floor(diff/3600), m = Math.floor((diff%3600)/60), s = diff%60;
+        cd.textContent = String(h).padStart(2,'0')+":"+String(m).padStart(2,'0')+":"+String(s).padStart(2,'0');
+        const remH = diff/3600;
+        const ratio = workLeft <= 0 ? 0 : (workLeft/remH)*100;
+        pb.textContent = ratio.toFixed(0) + "%";
+        if (workLeft <= 0) {{
+          box.style.background="#052e16"; box.style.borderColor="#22c55e";
+          pl.textContent="ALL TASKS DONE";
+          pb.style.background="linear-gradient(90deg,#10b981,#34d399)"; pb.style.webkitBackgroundClip="text";
+        }} else if (ratio >= 100) {{
+          box.style.background="#450a0a"; box.style.borderColor="#ef4444";
+          pl.textContent="🚨 RED ALERT — DEFICIT";
+          pb.style.background="linear-gradient(90deg,#ef4444,#ff6b6b)"; pb.style.webkitBackgroundClip="text";
+        }} else if (ratio >= 70) {{
+          box.style.background="#431407"; box.style.borderColor="#f97316";
+          pl.textContent="⚠️ URGENT PRESSURE";
+          pb.style.background="linear-gradient(90deg,#f97316,#ef4444)"; pb.style.webkitBackgroundClip="text";
+        }} else {{
+          box.style.background="#1e293b"; box.style.borderColor="#eab308";
+          pl.textContent="BUFFER: " + (remH-workLeft).toFixed(1) + "h";
+          pb.style.background="linear-gradient(90deg,#fbbf24,#f97316)"; pb.style.webkitBackgroundClip="text";
+        }}
+      }}
+      tick(); setInterval(tick, 1000);
+    </script>
+    """
+    components.html(html_code, height=112)
+
 def render_heatmap(data, title="December Heatmap"):
     all_days = get_all_days_sorted(data)
     if not all_days:
@@ -420,8 +614,8 @@ def render_heatmap(data, title="December Heatmap"):
         showscale=False, xgap=3, ygap=3
     ))
     fig.update_layout(
-        template="plotly_dark", title=dict(text=title, font=dict(size=13)), height=98,
-        margin=dict(l=4, r=4, t=28, b=20),
+        template="plotly_dark", title=dict(text=title, font=dict(size=13)), height=94,
+        margin=dict(l=4, r=4, t=26, b=18),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         yaxis=dict(visible=False), xaxis=dict(tickfont=dict(color="#cbd5e1", size=9))
     )
@@ -440,73 +634,8 @@ def render_mini_expense_map(daily_map, daily_limit, month_name):
         zmin=0, zmax=2, colorscale=[[0.0, "#262730"], [0.5, "#2ecc71"], [1.0, "#ff4b4b"]],
         showscale=False, xgap=2, ygap=2
     ))
-    fig.update_layout(template="plotly_dark", height=48, margin=dict(l=2, r=2, t=2, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(visible=False), xaxis=dict(showticklabels=False))
+    fig.update_layout(template="plotly_dark", height=46, margin=dict(l=2, r=2, t=2, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(visible=False), xaxis=dict(showticklabels=False))
     st.plotly_chart(fig, use_container_width=True, key=f"mini_exp_{month_name}")
-
-def render_live_urgency_clock(work_left_hours, ev_pct, bedtime_hour=23, bedtime_min=0):
-    """Live countdown explicitly locked to GMT+7 (Asia/Ho_Chi_Minh)."""
-    pct_color = "#34d399" if ev_pct >= 85 else ("#fbbf24" if ev_pct >= 50 else "#f87171")
-    html_code = f"""
-    <div id="urgency-box" style="
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        padding: 10px 12px; border-radius: 10px; color: #f8fafc;
-        border: 1.5px solid #475569; background: #0f172a;">
-      <div style="display:grid; grid-template-columns: 1.3fr 1fr 1fr; gap:6px; align-items:center; text-align:center;">
-        <div>
-          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">⏳ To {bedtime_hour:02d}:{bedtime_min:02d} (GMT+7)</div>
-          <div id="countdown" style="font-size:20px; font-weight:800; font-variant-numeric:tabular-nums;">--:--:--</div>
-        </div>
-        <div>
-          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Work Left</div>
-          <div style="font-size:18px; font-weight:800;">{work_left_hours:.1f}h</div>
-        </div>
-        <div>
-          <div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Efficiency</div>
-          <div style="font-size:18px; font-weight:800; color:{pct_color};">{ev_pct}%</div>
-        </div>
-      </div>
-      <div id="pressure-line" style="font-size:11px; text-align:center; margin-top:4px; opacity:0.9;">Calculating...</div>
-    </div>
-    <script>
-      const workLeft = {work_left_hours:.4f};
-      const bedH = {bedtime_hour};
-      const bedM = {bedtime_min};
-
-      function getNowGMT7() {{
-        const now = new Date();
-        // Shift UTC epoch by +7 hours so UTC getters represent exact GMT+7 clock
-        return new Date(now.getTime() + 7 * 3600 * 1000);
-      }}
-
-      function tick() {{
-        const vn = getNowGMT7();
-        const curSec = vn.getUTCHours() * 3600 + vn.getUTCMinutes() * 60 + vn.getUTCSeconds();
-        const bedSec = bedH * 3600 + bedM * 60;
-        const diff = bedSec - curSec;
-
-        const box = document.getElementById('urgency-box');
-        const cd = document.getElementById('countdown');
-        const pl = document.getElementById('pressure-line');
-        if (diff <= 0) {{
-          cd.textContent = "00:00:00";
-          box.style.background = workLeft > 0 ? "#450a0a" : "#052e16";
-          box.style.borderColor = workLeft > 0 ? "#ef4444" : "#22c55e";
-          pl.textContent = workLeft > 0 ? ("OVERDUE! " + workLeft.toFixed(1) + "h unfinished") : "All tasks done. Sleep!";
-          return;
-        }}
-        const h = Math.floor(diff/3600), m = Math.floor((diff%3600)/60), s = diff%60;
-        cd.textContent = String(h).padStart(2,'0')+":"+String(m).padStart(2,'0')+":"+String(s).padStart(2,'0');
-        const remH = diff/3600;
-        const ratio = workLeft <= 0 ? 0 : (workLeft/remH)*100;
-        if (workLeft <= 0) {{ box.style.background="#052e16"; box.style.borderColor="#22c55e"; pl.textContent="All tasks checked!"; }}
-        else if (ratio >= 100) {{ box.style.background="#450a0a"; box.style.borderColor="#ef4444"; pl.textContent="RED ALERT: Pressure "+ratio.toFixed(0)+"%"; }}
-        else if (ratio >= 70) {{ box.style.background="#431407"; box.style.borderColor="#f97316"; pl.textContent="URGENT: Pressure "+ratio.toFixed(0)+"%"; }}
-        else {{ box.style.background="#1e293b"; box.style.borderColor="#eab308"; pl.textContent="Pressure: "+ratio.toFixed(0)+"% • Buffer "+(remH-workLeft).toFixed(1)+"h"; }}
-      }}
-      tick(); setInterval(tick, 1000);
-    </script>
-    """
-    components.html(html_code, height=84)
 
 def render_sidebar_pomodoro():
     pomo_html = """
@@ -553,15 +682,18 @@ def render_sidebar_pomodoro():
     """
     components.html(pomo_html, height=144)
 
-# --- DEFAULT DATA ---
+# ==========================================
+# DEFAULT DATA & SCHEMA MIGRATION
+# ==========================================
 def make_task(name, priority, tag, hours=0.0, done=False):
     return {"name": name, "priority": priority, "tag": normalize_tag(tag), "hours": float(hours), "done": done}
 
 DEFAULT_MONTHS = {
-    m: {"efficiency": 0, "skills": "", "skills_target": 30.0, "world_knowledge": "", "world_target": 10.0, "expansion": "", "exp_target": 10.0, "main_work": "", "work_target": 100.0, "income": 0.0, "expense": 0.0, "trackers": []}
+    m: {"efficiency": 0, "goal": "", "skills": "", "skills_target": 30.0, "world_knowledge": "", "world_target": 10.0, "expansion": "", "exp_target": 10.0, "main_work": "", "work_target": 100.0, "income": 0.0, "expense": 0.0, "trackers": []}
     for m in MONTH_NAMES
 }
 DEFAULT_MONTHS["December"].update({
+    "goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5h (23:00-06:30).",
     "skills_target": 30.0, "world_target": 8.0, "exp_target": 12.0, "work_target": 65.0,
     "trackers": [
         {"name": "Sách", "unit": "trang", "current": 0, "target": 200, "step": 15},
@@ -572,39 +704,38 @@ DEFAULT_MONTHS["December"].update({
 })
 
 DEFAULT_DATA = {
-    "monthly_goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5 hours (23:00 - 06:30), dance/running & mixbelt.",
+    "monthly_goal": "Improve animation facial expressions, appealing poses & entertainment ideas. Sleep 7.5 hours (23:00 - 06:30).",
     "standard_work_hours": 6.5, "daily_expense_limit": 200000, "fixed_budget": 10000000,
+    "ntfy_topic": "", "telegram_webhook": "",
     "bg_url": "", "bg_opacity": 0.84, "months": DEFAULT_MONTHS,
     "week_summaries": {"Week 1 (Dec 20 - Dec 26, 2026)": {"overview": "", "achieved": "", "comment": ""}, "Week 2 (Dec 27 - Dec 31, 2026)": {"overview": "", "achieved": "", "comment": ""}},
     "weeks": {
         "Week 1 (Dec 20 - Dec 26, 2026)": [
-            {"date": "20/12", "day": "Sun", "day_type": "Flexible Day", "high_priority": "Setup rig + gather expression refs.", "med_priority": "3 entertainment ideas.", "low_priority": "Walk the dog.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Setup rig & gather refs", "High Priority", "Core Skills", 1.0), make_task("Light jog", "Optional", "Sports & Fitness", 0.75)], "efficiency_note": ""},
-            {"date": "21/12", "day": "Mon", "day_type": "Work Day", "high_priority": "Copy 3 appealing poses + Main work.", "med_priority": "Dance + Breathwork.", "low_priority": "1 entertainment idea.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Copy 3 appealing poses", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("Dance combo", "Medium Priority", "Sports & Fitness", 0.75)], "efficiency_note": ""},
-            {"date": "22/12", "day": "Tue", "day_type": "Work Day", "high_priority": "Dissect animator file + Main work.", "med_priority": "5km run + Vocals.", "low_priority": "Claude 30m.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Dissect animator file", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("5km run", "Medium Priority", "Sports & Fitness", 0.5)], "efficiency_note": ""},
-            {"date": "23/12", "day": "Wed", "day_type": "Work Day", "high_priority": "4 asymmetric expressions + Main work.", "med_priority": "Dance + Mixbelt.", "low_priority": "Save screenshots.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("4 asymmetric expressions", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("Mixbelt practice", "Medium Priority", "Core Skills", 0.75)], "efficiency_note": ""},
-            {"date": "24/12", "day": "Thu", "day_type": "Flexible Day", "high_priority": "C-curve/S-curve poses + Work.", "med_priority": "Relaxing walk.", "low_priority": "Casual singing.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Appealing poses", "High Priority", "Core Skills", 1.5), make_task("Main work (shortened)", "High Priority", "Main Work", 5.5)], "efficiency_note": ""},
-            {"date": "25/12", "day": "Fri", "day_type": "Day Off", "high_priority": "Christmas Day Off.", "med_priority": "Rest.", "low_priority": "Vocal rest.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Christmas rest", "High Priority", "Sleep & Daily Life", 0.0)], "efficiency_note": ""},
-            {"date": "26/12", "day": "Sat", "day_type": "Work Day", "high_priority": "Graph Editor study + Main work.", "med_priority": "Dance + Vocals.", "low_priority": "2 entertainment ideas.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Graph Editor study", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.0), make_task("Dance & film clip", "Medium Priority", "Sports & Fitness", 0.75)], "efficiency_note": ""},
+            {"date": "20/12", "day": "Sun", "day_type": "Flexible Day", "overview": "Setup rig + gather expression refs.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Setup rig & gather refs", "High Priority", "Core Skills", 1.0), make_task("Light jog", "Optional", "Sports & Fitness", 0.75)]},
+            {"date": "21/12", "day": "Mon", "day_type": "Work Day", "overview": "Copy 3 appealing poses + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Copy 3 appealing poses", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("Dance combo", "Medium Priority", "Sports & Fitness", 0.75)]},
+            {"date": "22/12", "day": "Tue", "day_type": "Work Day", "overview": "Dissect animator file + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Dissect animator file", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("5km run", "Medium Priority", "Sports & Fitness", 0.5)]},
+            {"date": "23/12", "day": "Wed", "day_type": "Work Day", "overview": "4 asymmetric expressions + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("4 asymmetric expressions", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("Mixbelt practice", "Medium Priority", "Core Skills", 0.75)]},
+            {"date": "24/12", "day": "Thu", "day_type": "Flexible Day", "overview": "C-curve/S-curve poses + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Appealing poses", "High Priority", "Core Skills", 1.5), make_task("Main work (shortened)", "High Priority", "Main Work", 5.5)]},
+            {"date": "25/12", "day": "Fri", "day_type": "Day Off", "overview": "Christmas Day Off.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Christmas rest", "High Priority", "Sleep & Daily Life", 0.0)]},
+            {"date": "26/12", "day": "Sat", "day_type": "Work Day", "overview": "Graph Editor study + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Graph Editor study", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.0), make_task("Dance & film clip", "Medium Priority", "Sports & Fitness", 0.75)]},
         ],
         "Week 2 (Dec 27 - Dec 31, 2026)": [
-            {"date": "27/12", "day": "Sun", "day_type": "Flexible Day", "high_priority": "Pick 3-4s clip.", "med_priority": "Walk + breathwork.", "low_priority": "Organize refs.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Pick 3-4s clip", "High Priority", "Core Skills", 1.0), make_task("Walk", "Medium Priority", "Sports & Fitness", 0.5)], "efficiency_note": ""},
-            {"date": "28/12", "day": "Mon", "day_type": "Work Day", "high_priority": "Key poses 3s blocking + Work.", "med_priority": "Dance + Mixbelt.", "low_priority": "A/B poses.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Key poses 3s blocking", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)], "efficiency_note": ""},
-            {"date": "29/12", "day": "Tue", "day_type": "Work Day", "high_priority": "Breakdowns + Work.", "med_priority": "5km run + Vocals.", "low_priority": "Claude.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Breakdowns 3s blocking", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)], "efficiency_note": ""},
-            {"date": "30/12", "day": "Wed", "day_type": "Work Day", "high_priority": "Asymmetric facial acting + Work.", "med_priority": "Dance + Vocals.", "low_priority": "Checklist.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Asymmetric facial acting", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)], "efficiency_note": ""},
-            {"date": "31/12", "day": "Thu", "day_type": "Flexible Day", "high_priority": "Year-end playblast.", "med_priority": "Holiday off.", "low_priority": "NYE relax.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Year-end playblast", "High Priority", "Core Skills", 1.0), make_task("Wrap up work", "High Priority", "Main Work", 4.5)], "efficiency_note": ""},
+            {"date": "27/12", "day": "Sun", "day_type": "Flexible Day", "overview": "Pick 3-4s clip + walk + breathwork.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Pick 3-4s clip", "High Priority", "Core Skills", 1.0), make_task("Walk", "Medium Priority", "Sports & Fitness", 0.5)]},
+            {"date": "28/12", "day": "Mon", "day_type": "Work Day", "overview": "Key poses 3s blocking + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Key poses 3s blocking", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)]},
+            {"date": "29/12", "day": "Tue", "day_type": "Work Day", "overview": "Breakdowns + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Breakdowns 3s blocking", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)]},
+            {"date": "30/12", "day": "Wed", "day_type": "Work Day", "overview": "Asymmetric facial acting + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Asymmetric facial acting", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)]},
+            {"date": "31/12", "day": "Thu", "day_type": "Flexible Day", "overview": "Year-end playblast.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Year-end playblast", "High Priority", "Core Skills", 1.0), make_task("Wrap up work", "High Priority", "Main Work", 4.5)]},
         ]
     }
 }
-
-def save_data(data):
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
 
 def ensure_schema(loaded):
     loaded.setdefault("monthly_goal", DEFAULT_DATA["monthly_goal"])
     loaded.setdefault("standard_work_hours", 6.5)
     loaded.setdefault("daily_expense_limit", 200000)
     loaded.setdefault("fixed_budget", 10000000)
+    loaded.setdefault("ntfy_topic", "")
+    loaded.setdefault("telegram_webhook", "")
     loaded.setdefault("bg_url", "")
     loaded.setdefault("bg_opacity", 0.84)
     loaded.setdefault("week_summaries", copy.deepcopy(DEFAULT_DATA["week_summaries"]))
@@ -618,12 +749,9 @@ def ensure_schema(loaded):
     for _, days in loaded.get("weeks", {}).items():
         for d in days:
             d.setdefault("day_type", "Work Day")
-            d.setdefault("high_priority", "")
-            d.setdefault("med_priority", "")
-            d.setdefault("low_priority", "")
+            d.setdefault("overview", d.get("high_priority", ""))
             d.setdefault("comment", "")
             d.setdefault("reflection", "")
-            d.setdefault("efficiency_note", "")
             d.setdefault("transactions", [])
             for it in d.get("task_items", []):
                 it["tag"] = normalize_tag(it.get("tag", "Main Work"))
@@ -654,18 +782,21 @@ if "editing_tracker_idx" not in st.session_state:
 data = ensure_schema(st.session_state.data)
 st.session_state.data = data
 
-# GMT+7 current date everywhere
 now_vn = get_now_vn()
 today_str = get_today_str_vn()
 streak_info = calc_streak_stats(data)
+tw, ti, td_today = find_today_entry(data, today_str)
+ev_today = evaluate_day(td_today) if td_today else {"work_left_hours": 0.0, "pct": 0}
 
-# --- SIDEBAR ---
+# ==========================================
+# SIDEBAR
+# ==========================================
 with st.sidebar:
     st.title("⚙️ Controls")
     st.caption(f"🕒 GMT+7: {now_vn.strftime('%d/%m/%Y %H:%M')}")
-    show_goal = st.toggle("Show monthly goal", value=True)
+    show_pressure = st.toggle("Show Pressure Alert", value=True)
     st.divider()
-    if st.button("🏠 Home (Action First)", use_container_width=True):
+    if st.button("🏠 Home", use_container_width=True):
         st.session_state.view = "home"; st.rerun()
     if st.button("📅 December (Month)", use_container_width=True):
         st.session_state.view = "month"; st.rerun()
@@ -677,10 +808,25 @@ with st.sidebar:
     st.divider()
     render_sidebar_pomodoro()
     if st.button("➕ Log +0.5h to Today", use_container_width=True):
-        tw, ti, td = find_today_entry(data, today_str)
-        if td is not None:
-            td.setdefault("task_items", []).append(make_task("Pomodoro Focus", "High Priority", "Main Work", 0.5, done=True))
-            save_data(data); st.success(f"+0.5h logged to {td['date']} (GMT+7)"); st.rerun()
+        if td_today is not None:
+            td_today.setdefault("task_items", []).append(make_task("Pomodoro Focus", "High Priority", "Main Work", 0.5, done=True))
+            save_data(data); st.rerun()
+
+    st.divider()
+    with st.expander("🔔 Push Alerts (ntfy / Webhook)", expanded=False):
+        def _upd_ntfy():
+            data["ntfy_topic"] = st.session_state._ntfy_in; auto_save()
+        def _upd_wh():
+            data["telegram_webhook"] = st.session_state._wh_in; auto_save()
+        st.text_input("ntfy.sh topic", value=data.get("ntfy_topic", ""), key="_ntfy_in", on_change=_upd_ntfy)
+        st.text_input("Telegram / Webhook URL", value=data.get("telegram_webhook", ""), key="_wh_in", on_change=_upd_wh)
+        if st.button("📨 Send Alert Now", use_container_width=True):
+            msg = f"Today {today_str} (GMT+7): {ev_today['pct']}% done | {ev_today['work_left_hours']:.1f}h work left!"
+            try:
+                res = send_push_alert(data, msg)
+                st.success(f"Sent via {', '.join(res)}" if res else "Configure ntfy topic or webhook first.")
+            except Exception as e:
+                st.error(f"Alert error: {e}")
 
     st.divider()
     st.subheader("💾 Backup & Restore")
@@ -714,35 +860,22 @@ elif data.get("bg_url"):
     apply_background(bg_url=data.get("bg_url"), opacity=data.get("bg_opacity", 0.84))
 
 # ==========================================
-# 1. HOME VIEW (ACTION FIRST - MOBILE FIRST)
+# GLOBAL STICKY HEADER (PINNED ON ALL PAGES)
+# ==========================================
+dec_goal_text = data["months"]["December"].get("goal") or data.get("monthly_goal", "")
+st.markdown(f'<div class="goal-sticky">🎯 DECEMBER GOAL: {dec_goal_text}</div>', unsafe_allow_html=True)
+
+if show_pressure and st.session_state.view in ("home", "month", "week"):
+    render_live_urgency_clock(ev_today["work_left_hours"], ev_today["pct"], bedtime_hour=23, bedtime_min=0)
+
+# ==========================================
+# 1. HOME VIEW (ACTION FIRST)
 # ==========================================
 if st.session_state.view == "home":
-    st.title("🎯 2026 Focus")
-
-    # 1. Heatmap tháng hiện tại
+    # Heatmap
     render_heatmap(data, "December Heatmap")
 
-    # 2. Today Quick Card with sleek bottom Line Loading %
-    tw, ti, td = find_today_entry(data, today_str)
-    if td is not None:
-        ev_t = evaluate_day(td)
-        st.markdown(
-            f'<div class="today-card">'
-            f'<div class="flex-between">'
-            f'<div><div class="stat-label" style="color:#7dd3fc;">TODAY (GMT+7) • {td["day"]} {td["date"]}</div>'
-            f'<div style="font-size:1.3rem; font-weight:800;">{ev_t["pct"]}% &nbsp;<span style="font-size:0.82rem; font-weight:500; color:#cbd5e1;">({ev_t["done_tasks"]}/{ev_t["total_tasks"]} tasks • {ev_t["work_left_hours"]:.1f}h left)</span></div></div>'
-            f'</div>'
-            f'{render_card_line_html(ev_t["pct"])}'
-            f'</div>',
-            unsafe_allow_html=True
-        )
-        if st.button("🚀 Go to Today's Day Details", use_container_width=True, type="primary"):
-            st.session_state.selected_week = tw
-            st.session_state.selected_day_idx = ti
-            st.session_state.view = "day"
-            st.rerun()
-
-    # 3. 3 Streak Metrics on 1 horizontal row (CSS Grid)
+    # 3 Streak Metrics ALWAYS on 1 horizontal row RIGHT BELOW Heatmap
     st.markdown(
         f'<div class="grid-3">'
         f'<div class="stat-tile"><div class="stat-label">🔥 Current</div><div class="stat-val">{streak_info["current"]}d</div></div>'
@@ -754,7 +887,15 @@ if st.session_state.view == "home":
     if streak_info["current"] > 10 or streak_info["longest"] > 10:
         st.markdown('<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>', unsafe_allow_html=True)
 
-    # Current Month Card (December)
+    # Go to Today button RIGHT BELOW Streak
+    if td_today is not None:
+        if st.button(f"🚀 Go to Today ({td_today['day']} {td_today['date']} • {ev_today['pct']}%)", use_container_width=True, type="primary"):
+            st.session_state.selected_week = tw
+            st.session_state.selected_day_idx = ti
+            st.session_state.view = "day"
+            st.rerun()
+
+    # Current Month Card (December) with editable Main Goal (auto-save)
     dec_actuals = calc_month_pillar_actuals(data)
     dec_info = data["months"]["December"]
     dec_ws, dec_p_pcts, dec_weak = calc_weighted_month_score(dec_actuals, dec_info)
@@ -765,17 +906,23 @@ if st.session_state.view == "home":
     daily_limit = int(data.get("daily_expense_limit", 200000))
 
     st.markdown('<div class="hero-month-card">', unsafe_allow_html=True)
-    st.markdown(f"**⭐ December 2026** <span style='font-size:11px; color:#38bdf8;'>(Current Month)</span>", unsafe_allow_html=True)
+    st.markdown("**⭐ December 2026** <span style='font-size:11px; color:#38bdf8;'>(Current Month)</span>", unsafe_allow_html=True)
+    def _upd_dec_goal():
+        dec_info["goal"] = st.session_state._dec_goal_home
+        data["monthly_goal"] = st.session_state._dec_goal_home
+        auto_save()
+    st.text_input("Monthly Main Goal (auto-saved):", value=dec_info.get("goal", ""), key="_dec_goal_home", on_change=_upd_dec_goal)
     render_modern_bar("Weighted Month Score", dec_ws)
     st.caption(f"⚠️ Pulled down by: `{dec_weak}` ({dec_p_pcts[dec_weak]}%)")
-    st.markdown(render_output_pills_html(dec_info.get("trackers", [])), unsafe_allow_html=True)
+    st.markdown(render_output_pills_full_html(dec_info.get("trackers", [])), unsafe_allow_html=True)
     render_mini_expense_map(get_month_daily_expenses(data, "December"), daily_limit, "December")
     if st.button("📅 Open December (Month View)", use_container_width=True, type="primary"):
         st.session_state.view = "month"
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
-    with st.expander("📅 Xem tổng quan cả năm", expanded=False):
+    # Whole Year Overview inside Expander with FULL Monthly Output Commitments
+    with st.expander("📅 Xem tổng quan cả năm (Year View)", expanded=False):
         w_list, mw_l, sk_l, ex_l, in_l, inc_l, exp_l = [], [], [], [], [], [], []
         for mn in MONTH_NAMES:
             mi = data["months"][mn]
@@ -802,26 +949,30 @@ if st.session_state.view == "home":
         fig_fy.update_layout(template="plotly_dark", barmode="group", title="Yearly Income vs Expenses", height=230, margin=dict(l=6, r=6, t=36, b=16), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", legend=dict(orientation="h", y=1.18))
         st.plotly_chart(fig_fy, use_container_width=True)
 
-        for mn in MONTH_NAMES[:-1]:
+        for mn in MONTH_NAMES:
             mi = data["months"][mn]
             ms = int(mi.get("efficiency", 0))
             me_total = sum(get_month_daily_expenses(data, mn).values())
-            dim = " compact-dim" if (ms == 0 and me_total == 0) else ""
+            dim = " compact-dim" if (ms == 0 and me_total == 0 and not mi.get("trackers")) else ""
             st.markdown(
-                f'<div class="compact-card{dim}"><div class="flex-between"><b>{mn}</b><span>{ms}% • {me_total:,.0f} ₫</span></div>{render_card_line_html(ms)}</div>',
+                f'<div class="compact-card{dim}">'
+                f'<div class="flex-between"><b>{mn}</b><span>{ms}% • {me_total:,.0f} ₫</span></div>'
+                f'{render_output_pills_full_html(mi.get("trackers", []))}'
+                f'{render_card_line_html(ms)}</div>',
                 unsafe_allow_html=True
             )
 
 # ==========================================
-# 2. MONTH VIEW (ORDER: WEEKLY -> EXPENSES -> OUTPUT)
+# 2. MONTH VIEW
 # ==========================================
 elif st.session_state.view == "month":
-    st.button("⬅️ Home", on_click=lambda: setattr(st.session_state, "view", "home"))
+    # Button placed ABOVE the title "December 2026"
+    if st.button("Open December Month", use_container_width=True, type="primary"):
+        st.session_state.view = "home"
+        st.rerun()
     st.title("📅 December 2026")
-    if show_goal:
-        st.markdown(f'<div class="goal-banner">🎯 {data["monthly_goal"].upper()}</div>', unsafe_allow_html=True)
 
-    # 1. WEEKLY & VERDICT (Compact Row Cards WITH bottom Line Loading %)
+    # 1. WEEKLY & VERDICT
     st.subheader("📊 Weekly & Verdict")
     for w_name, days in data["weeks"].items():
         w_eff = calc_week_efficiency(days)
@@ -829,16 +980,10 @@ elif st.session_state.view == "month":
         prod_hrs = round(sum(w_totals.values()), 1)
         st.markdown(
             f'<div class="compact-card">'
-            f'<div class="flex-between">'
-            f'<span style="font-weight:700; font-size:0.9rem;">{w_name}</span>'
-            f'{get_weekly_verdict(w_eff)}'
-            f'</div>'
+            f'<div class="flex-between"><span style="font-weight:700; font-size:0.9rem;">{w_name}</span>{get_weekly_verdict(w_eff)}</div>'
             f'<div class="flex-between" style="font-size:12px; color:#cbd5e1; margin-top:4px;">'
-            f'<span>⏱️ Productive: <b>{prod_hrs}h</b></span>'
-            f'<span>Efficiency: <b>{w_eff}%</b></span>'
-            f'</div>'
-            f'{render_card_line_html(w_eff)}'
-            f'</div>',
+            f'<span>⏱️ Productive: <b>{prod_hrs}h</b></span><span>Efficiency: <b>{w_eff}%</b></span></div>'
+            f'{render_card_line_html(w_eff)}</div>',
             unsafe_allow_html=True
         )
         if st.button(f"Open {w_name}", key=f"m_open_{w_name}", use_container_width=True):
@@ -846,7 +991,7 @@ elif st.session_state.view == "month":
             st.session_state.view = "week"
             st.rerun()
 
-    # 2. EXPENSES (2x2 CSS Grid + Line Chart + Category Bar Chart)
+    # 2. EXPENSES
     st.divider()
     st.subheader("💰 Expenses")
     all_days = get_all_days_sorted(data)
@@ -865,14 +1010,14 @@ elif st.session_state.view == "month":
         unsafe_allow_html=True
     )
 
-    with st.expander("⚙️ Adjust Budget & Daily Limit", expanded=False):
+    with st.expander("⚙️ Adjust Budget & Daily Limit (Auto-Save)", expanded=False):
+        def _upd_fb():
+            data["fixed_budget"] = st.session_state._fb_in; auto_save()
+        def _upd_dl():
+            data["daily_expense_limit"] = st.session_state._dl_in; auto_save()
         c1, c2 = st.columns(2)
-        nf = c1.number_input("Fix Budget (VND)", min_value=0, step=500000, value=fixed_b)
-        nl = c2.number_input("Daily Limit (VND)", min_value=0, step=10000, value=daily_l)
-        if st.button("Save Budget"):
-            data["fixed_budget"] = nf
-            data["daily_expense_limit"] = nl
-            save_data(data); st.rerun()
+        c1.number_input("Fix Budget (VND)", min_value=0, step=500000, value=fixed_b, key="_fb_in", on_change=_upd_fb)
+        c2.number_input("Daily Limit (VND)", min_value=0, step=10000, value=daily_l, key="_dl_in", on_change=_upd_dl)
 
     exp_dates, exp_vals, exp_colors, exp_hovers = [], [], [], []
     days_over, total_over = 0, 0.0
@@ -897,15 +1042,15 @@ elif st.session_state.view == "month":
         hovertext=exp_hovers, hoverinfo="text", name="Expenses"
     ))
     fig_line.add_hline(y=daily_l, line_dash="dash", line_color="#facc15", annotation_text=f"Limit {daily_l:,.0f}", annotation_font_color="#facc15")
-    fig_line.update_layout(template="plotly_dark", title="Daily Expenses Trend (VND)", height=250, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    fig_line.update_layout(template="plotly_dark", title="Daily Expenses Trend (VND)", height=245, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
     st.plotly_chart(fig_line, use_container_width=True)
 
     cat_totals = calc_month_expense_by_category(data)
     fig_cat = go.Figure(data=[go.Bar(x=list(cat_totals.keys()), y=list(cat_totals.values()), marker_color=["#38bdf8", "#a855f7", "#f59e0b", "#ef4444", "#22c55e", "#64748b"])])
-    fig_cat.update_layout(template="plotly_dark", title="Expenses by Category", height=230, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    fig_cat.update_layout(template="plotly_dark", title="Expenses by Category", height=225, margin=dict(l=8, r=8, t=36, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
     st.plotly_chart(fig_cat, use_container_width=True)
 
-    # 3. MONTHLY OUTPUT COMMITMENTS (GMT+7 time elapsed)
+    # 3. MONTHLY OUTPUT COMMITMENTS (3 tiny buttons forced onto 1 horizontal row)
     st.divider()
     st.subheader("🎯 Monthly Output Commitments")
     days_in_month = calendar.monthrange(now_vn.year, now_vn.month)[1]
@@ -925,35 +1070,41 @@ elif st.session_state.view == "month":
             per_d = max(0.0, tgt_v - cur_v) / days_left
             phtml = f'<span style="color:#fca5a5;">🔴 Cần {per_d:.1f} {unit}/ngày</span>'
         else:
-            phtml = f'<span style="color:#7dd3fc;">🟢 Đúng nhịp</span>'
+            phtml = '<span style="color:#7dd3fc;">🟢 Đúng nhịp</span>'
 
         st.markdown(
             f'<div class="compact-card">'
             f'<div class="flex-between" style="font-size:0.86rem;"><b>{tr["name"]}</b><span>{cur_v:g}/{tgt_v:g} {unit} (<b>{pct}%</b>)</span></div>'
             f'<div style="font-size:11px; margin-top:2px;">{phtml}</div>'
-            f'{render_card_line_html(pct, force_red=(pct < time_elapsed_pct and pct < 100))}'
-            f'</div>',
+            f'{render_card_line_html(pct, force_red=(pct < time_elapsed_pct and pct < 100))}</div>',
             unsafe_allow_html=True
         )
-        b1, b2, b3 = st.columns([3, 1, 1])
-        if b1.button(f"+{step_v:g} {unit}", key=f"ti_{idx}", use_container_width=True):
-            tr["current"] = round(cur_v + step_v, 2); save_data(data); st.rerun()
-        if b2.button("✏️", key=f"te_{idx}", use_container_width=True):
-            st.session_state.editing_tracker_idx = None if st.session_state.editing_tracker_idx == idx else idx; st.rerun()
-        if b3.button("🗑️", key=f"td_{idx}", use_container_width=True):
-            trackers.pop(idx); st.session_state.editing_tracker_idx = None; save_data(data); st.rerun()
+        b1, b2, b3 = st.columns([2, 1, 1])
+        with b1:
+            st.markdown('<span class="tiny-btn-marker" style="display:none;"></span>', unsafe_allow_html=True)
+            if st.button(f"+{step_v:g} {unit}", key=f"ti_{idx}", use_container_width=True):
+                tr["current"] = round(cur_v + step_v, 2); auto_save(); st.rerun()
+        with b2:
+            if st.button("✏️", key=f"te_{idx}", use_container_width=True):
+                st.session_state.editing_tracker_idx = None if st.session_state.editing_tracker_idx == idx else idx; st.rerun()
+        with b3:
+            if st.button("🗑️", key=f"td_{idx}", use_container_width=True):
+                trackers.pop(idx); st.session_state.editing_tracker_idx = None; auto_save(); st.rerun()
 
         if st.session_state.editing_tracker_idx == idx:
-            with st.form(f"ef_{idx}"):
-                en = st.text_input("Name", value=tr["name"])
-                eu = st.text_input("Unit", value=unit)
-                ec1, ec2, ec3 = st.columns(3)
-                ec = ec1.number_input("Current", value=cur_v, min_value=0.0, step=1.0)
-                et = ec2.number_input("Target", value=tgt_v, min_value=1.0, step=1.0)
-                es = ec3.number_input("Step", value=step_v, min_value=0.5, step=0.5)
-                if st.form_submit_button("💾 Save", type="primary"):
-                    trackers[idx] = {"name": en.strip() or tr["name"], "unit": eu.strip() or "unit", "current": float(ec), "target": float(et), "step": float(es)}
-                    st.session_state.editing_tracker_idx = None; save_data(data); st.rerun()
+            def _save_tr(i=idx):
+                trackers[i]["name"] = st.session_state[f"_en_{i}"].strip() or trackers[i]["name"]
+                trackers[i]["unit"] = st.session_state[f"_eu_{i}"].strip() or "unit"
+                trackers[i]["current"] = float(st.session_state[f"_ec_{i}"])
+                trackers[i]["target"] = float(st.session_state[f"_et_{i}"])
+                trackers[i]["step"] = float(st.session_state[f"_es_{i}"])
+                auto_save()
+            st.text_input("Name", value=tr["name"], key=f"_en_{idx}", on_change=_save_tr)
+            st.text_input("Unit", value=unit, key=f"_eu_{idx}", on_change=_save_tr)
+            ec1, ec2, ec3 = st.columns(3)
+            ec1.number_input("Current", value=cur_v, min_value=0.0, step=1.0, key=f"_ec_{idx}", on_change=_save_tr)
+            ec2.number_input("Target", value=tgt_v, min_value=1.0, step=1.0, key=f"_et_{idx}", on_change=_save_tr)
+            ec3.number_input("Step", value=step_v, min_value=0.5, step=0.5, key=f"_es_{idx}", on_change=_save_tr)
 
     with st.expander("➕ Thêm mục tiêu tháng mới", expanded=False):
         with st.form("add_tr_form", clear_on_submit=True):
@@ -965,10 +1116,10 @@ elif st.session_state.view == "month":
             ts = c3.number_input("Bước cộng", min_value=0.5, value=10.0, step=0.5)
             if st.form_submit_button("Add", type="primary") and tn.strip():
                 trackers.append({"name": tn.strip(), "unit": tu.strip() or "unit", "current": float(tc), "target": float(tt), "step": float(ts)})
-                save_data(data); st.rerun()
+                auto_save(); st.rerun()
 
 # ==========================================
-# 3. WEEK VIEW (COMPACT ROW CARDS WITH BOTTOM LINE LOADING %)
+# 3. WEEK VIEW (WITH EDITABLE DAILY OVERVIEW)
 # ==========================================
 elif st.session_state.view == "week":
     w_name = st.session_state.selected_week
@@ -999,10 +1150,14 @@ elif st.session_state.view == "week":
             f'<div><b>{"⭐ TODAY " if is_today else ""}{d["day"]} {d["date"]}</b> &nbsp;{get_day_type_badge(dt)}</div>'
             f'<div style="font-size:12px;"><b>{ev["logged_work_hours"]:.1f}/{ev["target_hours"]:.1f}h</b> • <b>{ev["pct"]}%</b>{fail_txt}</div>'
             f'</div>'
-            f'{render_card_line_html(ev["pct"], force_red=ev["failed_high"])}'
-            f'</div>',
+            f'{render_card_line_html(ev["pct"], force_red=ev["failed_high"])}</div>',
             unsafe_allow_html=True
         )
+        # Editable daily overview (auto-save)
+        def _upd_ov(idx=i):
+            days[idx]["overview"] = st.session_state[f"_wk_ov_{w_name}_{idx}"]
+            auto_save()
+        st.text_input("Daily Overview", value=d.get("overview", ""), key=f"_wk_ov_{w_name}_{i}", label_visibility="collapsed", placeholder="Quick plan / overview for the day...", on_change=_upd_ov)
         if st.button(f"Open {d['day']} {d['date']}", key=f"wk_d_{i}", use_container_width=True):
             st.session_state.selected_day_idx = i
             st.session_state.view = "day"
@@ -1016,7 +1171,7 @@ elif st.session_state.view == "week":
         st.plotly_chart(fig_p, use_container_width=True)
 
 # ==========================================
-# 4. DAY DETAILS (GMT+7 CLOCK -> CHECKLIST)
+# 4. DAY DETAILS (EXACT REQUIRED ORDER)
 # ==========================================
 elif st.session_state.view == "day":
     w_name = st.session_state.selected_week
@@ -1026,20 +1181,33 @@ elif st.session_state.view == "day":
     day = days[st.session_state.selected_day_idx]
 
     st.button(f"⬅️ {w_name}", on_click=lambda: setattr(st.session_state, "view", "week"))
-    st.title(f"📝 {day['day']} {day['date']}")
 
     ev = evaluate_day(day)
+    # 1. Live Urgency Clock & Work Left ABOVE Day Title
     render_live_urgency_clock(ev["work_left_hours"], ev["pct"], bedtime_hour=23, bedtime_min=0)
+
+    # 2. Day Title
+    st.title(f"📝 {day['day']} {day['date']}")
+
+    # 3. Day Type directly below date (auto-save)
+    cur_dt = day.get("day_type", "Work Day")
+    def _upd_dt():
+        day["day_type"] = st.session_state[f"_dt_{day['date']}"]
+        auto_save()
+    st.selectbox("Day Type:", DAY_TYPE_OPTIONS, index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0, key=f"_dt_{day['date']}", on_change=_upd_dt)
 
     if ev["gate_locked"]:
         st.warning(f"🔒 Hour Gate: {ev['logged_work_hours']:.1f}h < {ev['target_hours']:.1f}h (capped 70%).")
 
-    if ev["failed_high"] or (ev["pct"] < 70 and day.get("day_type") != "Day Off"):
-        refl = st.text_area("⚠️ Mandatory Self-Reflection:", value=day.get("reflection", ""), key=f"rf_{day['date']}", height=60)
-        if refl != day.get("reflection", ""):
-            day["reflection"] = refl; save_data(data)
-
-    st.subheader("✅ Tasks")
+    # 4. Specific Task Checklist (AUTO-SAVE) + .ics calendar export
+    st.subheader("✅ Specific Task Checklist")
+    st.download_button(
+        "📅 Xuất lịch hôm nay (.ics)",
+        data=generate_ics_for_day(day).encode("utf-8"),
+        file_name=f"schedule_{day['date'].replace('/','-')}.ics",
+        mime="text/calendar",
+        use_container_width=True
+    )
     task_df = pd.DataFrame(day.get("task_items", []))
     if task_df.empty:
         task_df = pd.DataFrame([make_task("New task", "High Priority", "Main Work", 1.0)])
@@ -1053,20 +1221,24 @@ elif st.session_state.view == "day":
             "hours": st.column_config.NumberColumn("Hrs", min_value=0.0, max_value=24.0, step=0.25, format="%.2f")
         }, key=f"te_{day['date']}"
     )
-    if st.button("💾 Save Tasks", type="primary", use_container_width=True):
-        cleaned = []
-        for _, r in edited.iterrows():
-            nm = str(r["name"]).strip()
-            if not nm:
-                continue
-            cleaned.append({"done": bool(r["done"]) if pd.notna(r["done"]) else False, "name": nm, "priority": str(r["priority"]) if str(r["priority"]) in PRIORITY_OPTIONS else "Optional", "tag": normalize_tag(str(r["tag"])), "hours": float(r["hours"]) if pd.notna(r["hours"]) else 0.0})
-        day["task_items"] = cleaned; save_data(data); st.success("Saved!"); st.rerun()
+    cleaned_tasks = []
+    for _, r in edited.iterrows():
+        nm = str(r["name"]).strip()
+        if not nm:
+            continue
+        cleaned_tasks.append({
+            "done": bool(r["done"]) if pd.notna(r["done"]) else False,
+            "name": nm,
+            "priority": str(r["priority"]) if str(r["priority"]) in PRIORITY_OPTIONS else "Optional",
+            "tag": normalize_tag(str(r["tag"])),
+            "hours": float(r["hours"]) if pd.notna(r["hours"]) else 0.0
+        })
+    if cleaned_tasks != day.get("task_items", []):
+        day["task_items"] = cleaned_tasks
+        auto_save()
+        st.rerun()
 
-    cur_dt = day.get("day_type", "Work Day")
-    new_dt = st.selectbox("Day Type:", DAY_TYPE_OPTIONS, index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0)
-    if new_dt != cur_dt:
-        day["day_type"] = new_dt; save_data(data); st.rerun()
-
+    # 5. Daily Income & Expenses (AUTO-SAVE)
     with st.expander("💰 Daily Income & Expenses", expanded=False):
         d_inc, d_exp, d_net = calc_day_finance(day)
         st.markdown(
@@ -1088,22 +1260,28 @@ elif st.session_state.view == "day":
                 "amount": st.column_config.NumberColumn("VND", min_value=0.0, step=1000.0, format="%.0f")
             }, key=f"tx_{day['date']}"
         )
-        if st.button("💾 Save Transactions", use_container_width=True):
-            c_tx = []
-            for _, r in etx.iterrows():
-                amt = float(r["amount"]) if pd.notna(r["amount"]) else 0.0
-                desc = str(r["description"]).strip() if pd.notna(r["description"]) else ""
-                if amt == 0 and not desc:
-                    continue
-                c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category": str(r["category"]) if str(r["category"]) in EXPENSE_CATEGORIES else "Other", "description": desc, "amount": amt})
-            day["transactions"] = c_tx; save_data(data); st.success("Saved!"); st.rerun()
+        c_tx = []
+        for _, r in etx.iterrows():
+            amt = float(r["amount"]) if pd.notna(r["amount"]) else 0.0
+            desc = str(r["description"]).strip() if pd.notna(r["description"]) else ""
+            if amt == 0 and not desc:
+                continue
+            c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category": str(r["category"]) if str(r["category"]) in EXPENSE_CATEGORIES else "Other", "description": desc, "amount": amt})
+        if c_tx != day.get("transactions", []):
+            day["transactions"] = c_tx
+            auto_save()
 
-    with st.expander("📊 Productive Hours Chart & Notes", expanded=False):
-        dt_totals = calc_day_hours_by_tag(day)
-        vals = [dt_totals[k] for k in PRODUCTIVE_TAGS]
-        fig_d = go.Figure(data=[go.Bar(x=PRODUCTIVE_TAGS, y=vals, text=[f"{v:.1f}h" for v in vals], textposition="outside")])
-        fig_d.update_layout(template="plotly_dark", height=230, margin=dict(l=6, r=6, t=24, b=16), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fig_d, use_container_width=True)
-        nc = st.text_area("Daily Comment:", value=day.get("comment", ""), height=60)
-        if st.button("Save Comment"):
-            day["comment"] = nc; save_data(data); st.success("Saved!")
+    # 6. Productive Hours Chart
+    st.subheader("📊 Productive Hours Chart")
+    dt_totals = calc_day_hours_by_tag(day)
+    vals = [dt_totals[k] for k in PRODUCTIVE_TAGS]
+    fig_d = go.Figure(data=[go.Bar(x=PRODUCTIVE_TAGS, y=vals, text=[f"{v:.1f}h" for v in vals], textposition="outside")])
+    fig_d.update_layout(template="plotly_dark", height=230, margin=dict(l=6, r=6, t=20, b=16), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    st.plotly_chart(fig_d, use_container_width=True)
+
+    # 7. Mandatory Self-Reflection (LAST)
+    st.subheader("⚠️ Mandatory Self Reflection")
+    def _upd_refl():
+        day["reflection"] = st.session_state[f"_rf_{day['date']}"]
+        auto_save()
+    st.text_area("Why did today succeed or fall short?", value=day.get("reflection", ""), key=f"_rf_{day['date']}", height=70, on_change=_upd_refl)
