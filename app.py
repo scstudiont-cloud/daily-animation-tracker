@@ -121,14 +121,24 @@ def get_base64_bg(file_bytes):
 def apply_background(bg_base64=None, bg_url=None, opacity=0.84):
     bg_css = ""
     if bg_base64:
-        bg_css = f'background-image: linear-gradient(rgba(10, 11, 16, {opacity}), rgba(10, 11, 16, {opacity})), url("data:image/png;base64,{bg_base64}");'
+        bg_css = (
+            f'background-image: linear-gradient(rgba(10, 11, 16, {opacity}), '
+            f'rgba(10, 11, 16, {opacity})), url("data:image/png;base64,{bg_base64}");'
+        )
     elif bg_url:
-        bg_css = f'background-image: linear-gradient(rgba(10, 11, 16, {opacity}), rgba(10, 11, 16, {opacity})), url("{bg_url}");'
+        bg_css = (
+            f'background-image: linear-gradient(rgba(10, 11, 16, {opacity}), '
+            f'rgba(10, 11, 16, {opacity})), url("{bg_url}");'
+        )
     if bg_css:
-        st.markdown(f"<style>.stApp {{ {bg_css} background-size: cover; background-position: center; background-attachment: fixed; }}</style>", unsafe_allow_html=True)
+        st.markdown(
+            f"<style>.stApp {{ {bg_css} background-size: cover; "
+            f"background-position: center; background-attachment: fixed; }}</style>",
+            unsafe_allow_html=True
+        )
 
 # ==========================================
-# ENHANCED GRAPHIC CSS (ELEVATED PANELS + PULSING CTA)
+# ENHANCED GRAPHIC CSS
 # ==========================================
 st.markdown("""
 <style>
@@ -184,7 +194,7 @@ st.markdown("""
         box-shadow: 0 8px 24px rgba(239, 68, 68, 0.16);
     }
 
-    /* Pulsing Glow Animation for Primary Hero CTAs (GO TO TODAY & OPEN DECEMBER) */
+    /* Pulsing Glow Animation for Primary Hero CTAs */
     @keyframes pulse-glow {
         0% {
             box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 0 0 0 rgba(255, 75, 75, 0.55);
@@ -197,15 +207,18 @@ st.markdown("""
         }
     }
 
-    /* Scoped strictly to containers immediately holding .hero-cta-marker */
+    /* Primary red action buttons: UPPERCASE, BOLD, letter-spacing 0.06em */
+    div.element-container:has(.hero-cta-marker) + div.element-container .stButton > button,
+    div.element-container:has(.hero-cta-marker) + div.element-container .stButton > button p {
+        text-transform: uppercase !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.06em !important;
+    }
     div.element-container:has(.hero-cta-marker) + div.element-container .stButton > button {
         background: linear-gradient(135deg, #ff4b4b 0%, #ff7b00 100%) !important;
         color: #ffffff !important;
         border: 1px solid rgba(255, 255, 255, 0.28) !important;
         font-size: clamp(1.05rem, 1.8vw, 1.25rem) !important;
-        font-weight: 800 !important;
-        text-transform: uppercase !important;
-        letter-spacing: 0.08em !important;
         padding: 14px 22px !important;
         min-height: 50px !important;
         border-radius: 12px !important;
@@ -339,20 +352,33 @@ st.markdown("""
         border-radius: 9px !important;
         font-weight: 600 !important;
     }
+
+    /* Compact 3-button cluster at right edge in Monthly Output Commitments */
+    div[data-testid="stHorizontalBlock"]:has(.output-row-marker) {
+        align-items: center !important;
+        flex-wrap: nowrap !important;
+        gap: 6px !important;
+    }
     div[data-testid="stHorizontalBlock"]:has(.tiny-btn-marker) {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
         flex-wrap: nowrap !important;
         gap: 4px !important;
     }
     div[data-testid="stHorizontalBlock"]:has(.tiny-btn-marker) > div[data-testid="column"] {
+        width: auto !important;
+        flex: 0 0 auto !important;
         min-width: 0 !important;
-        flex: 1 1 0 !important;
     }
     div[data-testid="stHorizontalBlock"]:has(.tiny-btn-marker) .stButton > button {
-        padding: 1px 4px !important;
+        padding: 2px 6px !important;
         font-size: 11px !important;
-        min-height: 24px !important;
-        height: 24px !important;
+        min-height: 26px !important;
+        height: 26px !important;
+        width: auto !important;
         line-height: 1 !important;
+        white-space: nowrap !important;
     }
 
     @media (max-width: 768px) {
@@ -445,18 +471,34 @@ def evaluate_day(day):
     dtype = day.get("day_type", "Work Day")
     target_h = MIN_HOUR_GATE.get(dtype, 6.5)
     if not items:
-        return {"pct": 0, "raw_pct": 0, "failed_high": False, "gate_locked": False, "done_tasks": 0, "total_tasks": 0, "logged_work_hours": 0.0, "work_left_hours": 0.0, "target_hours": target_h}
+        return {
+            "pct": 0, "raw_pct": 0, "failed_high": False, "gate_locked": False,
+            "done_tasks": 0, "total_tasks": 0, "logged_work_hours": 0.0,
+            "work_left_hours": 0.0, "target_hours": target_h
+        }
 
     total_w = sum(PRIORITY_WEIGHTS.get(it.get("priority", "Optional"), 1) for it in items)
     done_w = sum(PRIORITY_WEIGHTS.get(it.get("priority", "Optional"), 1) for it in items if it.get("done", False))
     raw_pct = round((done_w / total_w) * 100) if total_w > 0 else 0
     done_tasks = sum(1 for it in items if it.get("done", False))
     has_inc_high = any(it.get("priority") == "High Priority" and not it.get("done", False) for it in items)
-    logged_prod = round(sum(float(it.get("hours", 0.0)) for it in items if normalize_tag(it.get("tag", "Main Work")) != "Sleep & Daily Life"), 2)
-    work_left = round(sum(float(it.get("hours", 0.0)) for it in items if not it.get("done", False) and normalize_tag(it.get("tag", "Main Work")) != "Sleep & Daily Life"), 2)
+    logged_prod = round(sum(
+        float(it.get("hours", 0.0)) for it in items
+        if normalize_tag(it.get("tag", "Main Work")) != "Sleep & Daily Life"
+    ), 2)
+    work_left = round(sum(
+        float(it.get("hours", 0.0)) for it in items
+        if not it.get("done", False) and normalize_tag(it.get("tag", "Main Work")) != "Sleep & Daily Life"
+    ), 2)
     gate_locked = (dtype != "Day Off") and (logged_prod < target_h)
     final_pct = min(raw_pct, 70) if gate_locked else raw_pct
-    return {"pct": final_pct, "raw_pct": raw_pct, "failed_high": has_inc_high and (dtype != "Day Off"), "gate_locked": gate_locked, "done_tasks": done_tasks, "total_tasks": len(items), "logged_work_hours": logged_prod, "work_left_hours": work_left, "target_hours": target_h}
+    return {
+        "pct": final_pct, "raw_pct": raw_pct,
+        "failed_high": has_inc_high and (dtype != "Day Off"),
+        "gate_locked": gate_locked, "done_tasks": done_tasks,
+        "total_tasks": len(items), "logged_work_hours": logged_prod,
+        "work_left_hours": work_left, "target_hours": target_h
+    }
 
 def calc_day_hours_by_tag(day):
     totals = {t: 0.0 for t in TAG_OPTIONS}
@@ -479,7 +521,12 @@ def calc_month_pillar_actuals(data):
     return {p: round(v, 2) for p, v in totals.items()}
 
 def calc_weighted_month_score(actuals, m_info):
-    key_map = {"Main Work": "work_target", "Core Skills": "skills_target", "Side Projects / Lab": "exp_target", "Input / Life": "world_target"}
+    key_map = {
+        "Main Work": "work_target",
+        "Core Skills": "skills_target",
+        "Side Projects / Lab": "exp_target",
+        "Input / Life": "world_target"
+    }
     pcts = {}
     w_sum = 0.0
     for p in PILLAR_TAGS:
@@ -543,7 +590,7 @@ def find_today_entry(data, today_str):
     return all_days[-1] if all_days else (None, 0, None)
 
 def get_overdue_days_tasks(data, ref_date_str):
-    """Returns list of (day_dict, [(task_idx, task_dict), ...]) for days strictly BEFORE ref_date_str with done == False."""
+    """Returns list of (day_dict, [(task_idx, task_dict), ...]) for days strictly BEFORE ref_date_str."""
     ref_key = parse_ddmm_key(ref_date_str)
     overdue = []
     for _, _, d in get_all_days_sorted(data):
@@ -617,7 +664,10 @@ def render_clone_schedule_expander(data, default_source_date_str=None, key_prefi
             d1, d2 = st.columns(2)
             from_dt = d1.date_input("From Date:", value=nv + timedelta(days=1), key=f"{key_prefix}_fd")
             to_dt = d2.date_input("To Date:", value=nv + timedelta(days=7), key=f"{key_prefix}_tod")
-            chosen_wds = st.multiselect("Chọn các thứ trong tuần:", WEEKDAY_MAP, default=["Mon", "Tue", "Wed", "Thu", "Fri"], key=f"{key_prefix}_wds")
+            chosen_wds = st.multiselect(
+                "Chọn các thứ trong tuần:", WEEKDAY_MAP,
+                default=["Mon", "Tue", "Wed", "Thu", "Fri"], key=f"{key_prefix}_wds"
+            )
             if from_dt <= to_dt and chosen_wds:
                 cur = from_dt
                 while cur <= to_dt:
@@ -677,11 +727,13 @@ def get_month_daily_expenses(data, month_name):
     return m
 
 def calc_streak_stats(data):
-    today_str = get_today_str_vn()
+    today_key = parse_ddmm_key(get_today_str_vn())
     all_days = get_all_days_sorted(data)
     streaks, run = [], 0
     for _, _, d in all_days:
         if d.get("day_type") == "Day Off":
+            continue
+        if parse_ddmm_key(d.get("date", "")) > today_key:
             continue
         ev = evaluate_day(d)
         if ev["pct"] >= STREAK_THRESHOLD and not ev["failed_high"]:
@@ -696,9 +748,9 @@ def calc_streak_stats(data):
     for _, _, d in reversed(all_days):
         if d.get("day_type") == "Day Off":
             continue
-        ev = evaluate_day(d)
-        if d["date"] > today_str and ev["pct"] == 0:
+        if parse_ddmm_key(d.get("date", "")) > today_key:
             continue
+        ev = evaluate_day(d)
         if ev["pct"] >= STREAK_THRESHOLD and not ev["failed_high"]:
             cur += 1
         else:
@@ -791,7 +843,7 @@ def send_push_alert(data, message):
     return sent
 
 # ==========================================
-# HTML/JS WIDGETS & ENHANCED HEATMAP TOOLTIP
+# HTML/JS WIDGETS & HEATMAP (FUTURE = NEUTRAL GRAY)
 # ==========================================
 def render_live_urgency_clock(work_left_hours, ev_pct, selected_date_str, bedtime_str="23:00"):
     bed_h, bed_m = parse_bedtime(bedtime_str)
@@ -873,24 +925,41 @@ def render_live_urgency_clock(work_left_hours, ev_pct, selected_date_str, bedtim
     components.html(html_code, height=126)
 
 def render_heatmap(data):
-    """Enhanced Heatmap with detailed tooltip listing incomplete tasks."""
+    """Enhanced Heatmap: future days are neutral gray (#2d313d), past/today use red-yellow-green."""
     all_days = get_all_days_sorted(data)
     if not all_days:
         return
+    today_key = parse_ddmm_key(get_today_str_vn())
     dates = [d["date"] for _, _, d in all_days]
     scores = []
     texts = []
     for _, _, d in all_days:
         ev = evaluate_day(d)
+        cell_key = parse_ddmm_key(d.get("date", ""))
+
+        # Future days -> neutral gray (#2d313d), no false red penalty
+        if cell_key > today_key:
+            scores.append(-2)
+            plan_txt = (
+                f"<br>Dự kiến: {ev['total_tasks']} tasks ({ev['logged_work_hours']:.1f}h)"
+                if ev["total_tasks"] > 0 else ""
+            )
+            texts.append(f"<b>{d['day']} {d['date']}</b><br>Chưa đến ngày thực hiện{plan_txt}")
+            continue
+
         if d.get("day_type") == "Day Off":
             scores.append(-1)
             texts.append(f"<b>{d['day']} {d['date']}</b> • Day Off")
             continue
+
         scores.append(ev["pct"])
         if ev["total_tasks"] == 0:
             texts.append(f"<b>{d['day']} {d['date']}</b><br>Chưa có kế hoạch")
         elif ev["done_tasks"] >= ev["total_tasks"]:
-            texts.append(f"<b>{d['day']} {d['date']}</b> — {ev['done_tasks']}/{ev['total_tasks']} tasks ({ev['pct']}%)<br>✅ Hoàn thành 100%")
+            texts.append(
+                f"<b>{d['day']} {d['date']}</b> — {ev['done_tasks']}/{ev['total_tasks']} tasks ({ev['pct']}%)"
+                f"<br>✅ Hoàn thành 100%"
+            )
         else:
             undone = [it.get("name", "Task") for it in d.get("task_items", []) if not it.get("done", False)]
             max_show = 5
@@ -904,8 +973,17 @@ def render_heatmap(data):
 
     fig = go.Figure(data=go.Heatmap(
         z=[scores], x=dates, y=[""], text=[texts], hoverinfo="text",
-        zmin=-1, zmax=100,
-        colorscale=[[0.0, "#1e293b"], [0.01, "#991b1b"], [0.50, "#eab308"], [0.90, "#15803d"], [1.0, "#22c55e"]],
+        zmin=-2, zmax=100,
+        colorscale=[
+            [0.000, "#2d313d"],  # -2: Future day (neutral gray)
+            [0.009, "#2d313d"],
+            [0.010, "#1e293b"],  # -1: Day Off
+            [0.019, "#1e293b"],
+            [0.020, "#991b1b"],  # 0%: Red alert
+            [0.510, "#eab308"],  # 50%: Yellow
+            [0.900, "#15803d"],  # 90%: Dark green
+            [1.000, "#22c55e"],  # 100%: Bright green
+        ],
         showscale=False, xgap=4, ygap=4
     ))
     fig.update_layout(
@@ -923,13 +1001,22 @@ def render_mini_expense_map(daily_map, daily_limit, month_name):
     over_days = sum(1 for v in vals if v > daily_limit and v > 0)
     z_vals = [0 if v <= 0 else (1 if v <= daily_limit else 2) for v in vals]
     texts = [f"{month_name} {d}: {v:,.0f} ₫" for d, v in zip(days_list, vals)]
-    st.markdown(f"<div style='font-size:12px; color:#e2e8f0; margin-top:8px;'>💰 <b>Expense Map:</b> {total_exp:,.0f} ₫ | 🔴 <b>Vượt:</b> {over_days}d</div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div style='font-size:12px; color:#e2e8f0; margin-top:8px;'>"
+        f"💰 <b>Expense Map:</b> {total_exp:,.0f} ₫ | 🔴 <b>Vượt:</b> {over_days}d</div>",
+        unsafe_allow_html=True
+    )
     fig = go.Figure(data=go.Heatmap(
         z=[z_vals], x=days_list, y=[""], text=[texts], hoverinfo="text",
         zmin=0, zmax=2, colorscale=[[0.0, "#262730"], [0.5, "#2ecc71"], [1.0, "#ff4b4b"]],
         showscale=False, xgap=2, ygap=2
     ))
-    fig.update_layout(template="plotly_dark", height=48, margin=dict(l=2, r=2, t=2, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(visible=False), xaxis=dict(showticklabels=False))
+    fig.update_layout(
+        template="plotly_dark", height=48,
+        margin=dict(l=2, r=2, t=2, b=10),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        yaxis=dict(visible=False), xaxis=dict(showticklabels=False)
+    )
     st.plotly_chart(fig, use_container_width=True, key=f"mini_exp_{month_name}")
 
 def render_sidebar_pomodoro():
@@ -984,7 +1071,12 @@ def make_task(name, priority, tag, hours=0.0, done=False):
     return {"name": name, "priority": priority, "tag": normalize_tag(tag), "hours": float(hours), "done": done}
 
 DEFAULT_MONTHS = {
-    m: {"efficiency": 0, "goal": "", "skills": "", "skills_target": 30.0, "world_knowledge": "", "world_target": 10.0, "expansion": "", "exp_target": 10.0, "main_work": "", "work_target": 100.0, "income": 0.0, "expense": 0.0, "trackers": []}
+    m: {
+        "efficiency": 0, "goal": "", "skills": "", "skills_target": 30.0,
+        "world_knowledge": "", "world_target": 10.0, "expansion": "",
+        "exp_target": 10.0, "main_work": "", "work_target": 100.0,
+        "income": 0.0, "expense": 0.0, "trackers": []
+    }
     for m in MONTH_NAMES
 }
 DEFAULT_MONTHS["December"].update({
@@ -1004,23 +1096,111 @@ DEFAULT_DATA = {
     "standard_work_hours": 6.5, "daily_expense_limit": 200000, "fixed_budget": 10000000,
     "ntfy_topic": "", "telegram_webhook": "",
     "bg_url": "", "bg_opacity": 0.84, "months": DEFAULT_MONTHS,
-    "week_summaries": {"Week 1 (Dec 20 - Dec 26, 2026)": {"overview": "", "achieved": "", "comment": ""}, "Week 2 (Dec 27 - Dec 31, 2026)": {"overview": "", "achieved": "", "comment": ""}},
+    "week_summaries": {
+        "Week 1 (Dec 20 - Dec 26, 2026)": {"overview": "", "achieved": "", "comment": ""},
+        "Week 2 (Dec 27 - Dec 31, 2026)": {"overview": "", "achieved": "", "comment": ""}
+    },
     "weeks": {
         "Week 1 (Dec 20 - Dec 26, 2026)": [
-            {"date": "20/12", "day": "Sun", "day_type": "Flexible Day", "overview": "Setup rig + gather expression refs.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Setup rig & gather refs", "High Priority", "Core Skills", 1.0), make_task("Light jog", "Optional", "Sports & Fitness", 0.75)]},
-            {"date": "21/12", "day": "Mon", "day_type": "Work Day", "overview": "Copy 3 appealing poses + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Copy 3 appealing poses", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("Dance combo", "Medium Priority", "Sports & Fitness", 0.75)]},
-            {"date": "22/12", "day": "Tue", "day_type": "Work Day", "overview": "Dissect animator file + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Dissect animator file", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("5km run", "Medium Priority", "Sports & Fitness", 0.5)]},
-            {"date": "23/12", "day": "Wed", "day_type": "Work Day", "overview": "4 asymmetric expressions + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("4 asymmetric expressions", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5), make_task("Mixbelt practice", "Medium Priority", "Core Skills", 0.75)]},
-            {"date": "24/12", "day": "Thu", "day_type": "Flexible Day", "overview": "C-curve/S-curve poses + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Appealing poses", "High Priority", "Core Skills", 1.5), make_task("Main work (shortened)", "High Priority", "Main Work", 5.5)]},
-            {"date": "25/12", "day": "Fri", "day_type": "Day Off", "overview": "Christmas Day Off.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Christmas rest", "High Priority", "Sleep & Daily Life", 0.0)]},
-            {"date": "26/12", "day": "Sat", "day_type": "Work Day", "overview": "Graph Editor study + Main work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Graph Editor study", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.0), make_task("Dance & film clip", "Medium Priority", "Sports & Fitness", 0.75)]},
+            {
+                "date": "20/12", "day": "Sun", "day_type": "Flexible Day",
+                "overview": "Setup rig + gather expression refs.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Setup rig & gather refs", "High Priority", "Core Skills", 1.0),
+                    make_task("Light jog", "Optional", "Sports & Fitness", 0.75)
+                ]
+            },
+            {
+                "date": "21/12", "day": "Mon", "day_type": "Work Day",
+                "overview": "Copy 3 appealing poses + Main work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Copy 3 appealing poses", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5),
+                    make_task("Dance combo", "Medium Priority", "Sports & Fitness", 0.75)
+                ]
+            },
+            {
+                "date": "22/12", "day": "Tue", "day_type": "Work Day",
+                "overview": "Dissect animator file + Main work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Dissect animator file", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5),
+                    make_task("5km run", "Medium Priority", "Sports & Fitness", 0.5)
+                ]
+            },
+            {
+                "date": "23/12", "day": "Wed", "day_type": "Work Day",
+                "overview": "4 asymmetric expressions + Main work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("4 asymmetric expressions", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5),
+                    make_task("Mixbelt practice", "Medium Priority", "Core Skills", 0.75)
+                ]
+            },
+            {
+                "date": "24/12", "day": "Thu", "day_type": "Flexible Day",
+                "overview": "C-curve/S-curve poses + Work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Appealing poses", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work (shortened)", "High Priority", "Main Work", 5.5)
+                ]
+            },
+            {
+                "date": "25/12", "day": "Fri", "day_type": "Day Off",
+                "overview": "Christmas Day Off.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [make_task("Christmas rest", "High Priority", "Sleep & Daily Life", 0.0)]
+            },
+            {
+                "date": "26/12", "day": "Sat", "day_type": "Work Day",
+                "overview": "Graph Editor study + Main work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Graph Editor study", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.0),
+                    make_task("Dance & film clip", "Medium Priority", "Sports & Fitness", 0.75)
+                ]
+            },
         ],
         "Week 2 (Dec 27 - Dec 31, 2026)": [
-            {"date": "27/12", "day": "Sun", "day_type": "Flexible Day", "overview": "Pick 3-4s clip + walk + breathwork.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Pick 3-4s clip", "High Priority", "Core Skills", 1.0), make_task("Walk", "Medium Priority", "Sports & Fitness", 0.5)]},
-            {"date": "28/12", "day": "Mon", "day_type": "Work Day", "overview": "Key poses 3s blocking + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Key poses 3s blocking", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)]},
-            {"date": "29/12", "day": "Tue", "day_type": "Work Day", "overview": "Breakdowns + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Breakdowns 3s blocking", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)]},
-            {"date": "30/12", "day": "Wed", "day_type": "Work Day", "overview": "Asymmetric facial acting + Work.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Asymmetric facial acting", "High Priority", "Core Skills", 1.5), make_task("Main work", "High Priority", "Main Work", 6.5)]},
-            {"date": "31/12", "day": "Thu", "day_type": "Flexible Day", "overview": "Year-end playblast.", "comment": "", "reflection": "", "transactions": [], "task_items": [make_task("Year-end playblast", "High Priority", "Core Skills", 1.0), make_task("Wrap up work", "High Priority", "Main Work", 4.5)]},
+            {
+                "date": "27/12", "day": "Sun", "day_type": "Flexible Day",
+                "overview": "Pick 3-4s clip + walk + breathwork.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Pick 3-4s clip", "High Priority", "Core Skills", 1.0),
+                    make_task("Walk", "Medium Priority", "Sports & Fitness", 0.5)
+                ]
+            },
+            {
+                "date": "28/12", "day": "Mon", "day_type": "Work Day",
+                "overview": "Key poses 3s blocking + Work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Key poses 3s blocking", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5)
+                ]
+            },
+            {
+                "date": "29/12", "day": "Tue", "day_type": "Work Day",
+                "overview": "Breakdowns + Work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Breakdowns 3s blocking", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5)
+                ]
+            },
+            {
+                "date": "30/12", "day": "Wed", "day_type": "Work Day",
+                "overview": "Asymmetric facial acting + Work.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Asymmetric facial acting", "High Priority", "Core Skills", 1.5),
+                    make_task("Main work", "High Priority", "Main Work", 6.5)
+                ]
+            },
+            {
+                "date": "31/12", "day": "Thu", "day_type": "Flexible Day",
+                "overview": "Year-end playblast.", "comment": "", "reflection": "", "transactions": [],
+                "task_items": [
+                    make_task("Year-end playblast", "High Priority", "Core Skills", 1.0),
+                    make_task("Wrap up work", "High Priority", "Main Work", 4.5)
+                ]
+            },
         ]
     }
 }
@@ -1086,7 +1266,6 @@ tw, ti, td_today = find_today_entry(data, today_str)
 ev_today = evaluate_day(td_today) if td_today else {"work_left_hours": 0.0, "pct": 0}
 bedtime_val = data.get("bedtime", "23:00")
 
-# Check overdue tasks strictly BEFORE today (GMT+7)
 overdue_list = get_overdue_days_tasks(data, today_str)
 total_overdue_count = sum(len(u) for _, u in overdue_list)
 
@@ -1106,27 +1285,36 @@ with st.sidebar:
 
     st.divider()
     if st.button("🏠 Home", use_container_width=True):
-        st.session_state.view = "home"; st.rerun()
+        st.session_state.view = "home"
+        st.rerun()
     if st.button("📅 December (Month)", use_container_width=True):
-        st.session_state.view = "month"; st.rerun()
+        st.session_state.view = "month"
+        st.rerun()
     if st.button("📆 Week View", use_container_width=True):
-        st.session_state.view = "week"; st.rerun()
+        st.session_state.view = "week"
+        st.rerun()
     if st.button("📝 Day Details", use_container_width=True):
-        st.session_state.view = "day"; st.rerun()
+        st.session_state.view = "day"
+        st.rerun()
 
     st.divider()
     render_sidebar_pomodoro()
     if st.button("➕ Log +0.5h to Today", use_container_width=True):
         if td_today is not None:
-            td_today.setdefault("task_items", []).append(make_task("Pomodoro Focus", "High Priority", "Main Work", 0.5, done=True))
-            save_data(data); st.rerun()
+            td_today.setdefault("task_items", []).append(
+                make_task("Pomodoro Focus", "High Priority", "Main Work", 0.5, done=True)
+            )
+            save_data(data)
+            st.rerun()
 
     st.divider()
     with st.expander("🔔 Push Alerts (ntfy / Webhook)", expanded=False):
         def _upd_ntfy():
-            data["ntfy_topic"] = st.session_state._ntfy_in; auto_save()
+            data["ntfy_topic"] = st.session_state._ntfy_in
+            auto_save()
         def _upd_wh():
-            data["telegram_webhook"] = st.session_state._wh_in; auto_save()
+            data["telegram_webhook"] = st.session_state._wh_in
+            auto_save()
         st.text_input("ntfy.sh topic", value=data.get("ntfy_topic", ""), key="_ntfy_in", on_change=_upd_ntfy)
         st.text_input("Telegram / Webhook URL", value=data.get("telegram_webhook", ""), key="_wh_in", on_change=_upd_wh)
         if st.button("📨 Send Alert Now", use_container_width=True):
@@ -1140,8 +1328,11 @@ with st.sidebar:
     st.divider()
     st.subheader("💾 Backup & Restore")
     st.download_button(
-        "⬇️ Export JSON", data=json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"),
-        file_name=f"life_tracker_backup_{get_today_iso_vn()}.json", mime="application/json", use_container_width=True
+        "⬇️ Export JSON",
+        data=json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"),
+        file_name=f"life_tracker_backup_{get_today_iso_vn()}.json",
+        mime="application/json",
+        use_container_width=True
     )
     rf = st.file_uploader("⬆️ Import JSON", type=["json"], key="restore_json")
     if rf is not None and st.button("Confirm Restore", use_container_width=True, type="primary"):
@@ -1151,7 +1342,9 @@ with st.sidebar:
                 st.error("Invalid JSON structure.")
             else:
                 st.session_state.data = ensure_schema(imp)
-                save_data(st.session_state.data); st.success("Restored!"); st.rerun()
+                save_data(st.session_state.data)
+                st.success("Restored!")
+                st.rerun()
         except Exception as e:
             st.error(f"Error: {e}")
 
@@ -1160,7 +1353,9 @@ with st.sidebar:
         if os.path.exists(DATA_FILE):
             os.remove(DATA_FILE)
         st.session_state.data = copy.deepcopy(DEFAULT_DATA)
-        save_data(st.session_state.data); st.session_state.view = "home"; st.rerun()
+        save_data(st.session_state.data)
+        st.session_state.view = "home"
+        st.rerun()
 
 if os.path.exists(BG_FILE):
     with open(BG_FILE, "rb") as f:
@@ -1184,7 +1379,10 @@ if st.session_state.view == "home":
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title panel-title-green">HEATMAP & STREAKS</div>', unsafe_allow_html=True)
     if total_overdue_count > 0:
-        st.markdown(f'<div class="overdue-pill">⏳ {total_overdue_count} việc tồn từ các ngày trước</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="overdue-pill">⏳ {total_overdue_count} việc tồn từ các ngày trước</div>',
+            unsafe_allow_html=True
+        )
     render_heatmap(data)
     st.markdown(
         f'<div class="grid-3">'
@@ -1195,7 +1393,10 @@ if st.session_state.view == "home":
         unsafe_allow_html=True
     )
     if streak_info["current"] > 10 or streak_info["longest"] > 10:
-        st.markdown('<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>',
+            unsafe_allow_html=True
+        )
     if td_today is not None:
         if hero_cta_button(f"🚀 GO TO TODAY ({td_today['day']} {td_today['date']} • {ev_today['pct']}%)", key="cta_go_today"):
             st.session_state.selected_week = tw
@@ -1247,16 +1448,42 @@ if st.session_state.view == "home":
             exp_l.append(float(mi.get("expense", 0.0)))
 
         fig_y = go.Figure()
-        for nm, vs, col in [("Weighted", w_list, "#ff4b4b"), ("Work", mw_l, "#3b82f6"), ("Skills", sk_l, "#22c55e"), ("Side/Lab", ex_l, "#f59e0b"), ("Input", in_l, "#a855f7")]:
-            fig_y.add_trace(go.Bar(name=nm, x=MONTH_ABBR, y=vs, marker_color=col, customdata=MONTH_NAMES, hovertemplate="%{customdata} — " + nm + ": %{y}%<extra></extra>"))
+        for nm, vs, col in [
+            ("Weighted", w_list, "#ff4b4b"),
+            ("Work", mw_l, "#3b82f6"),
+            ("Skills", sk_l, "#22c55e"),
+            ("Side/Lab", ex_l, "#f59e0b"),
+            ("Input", in_l, "#a855f7"),
+        ]:
+            fig_y.add_trace(go.Bar(
+                name=nm, x=MONTH_ABBR, y=vs, marker_color=col,
+                customdata=MONTH_NAMES,
+                hovertemplate="%{customdata} — " + nm + ": %{y}%<extra></extra>"
+            ))
         fig_y.add_hline(y=80, line_dash="dash", line_color="#2ecc71", annotation_text="80%")
-        fig_y.update_layout(template="plotly_dark", barmode="group", title="Yearly Performance (%)", height=280, margin=dict(l=8, r=8, t=38, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", legend=dict(orientation="h", y=1.18))
+        fig_y.update_layout(
+            template="plotly_dark", barmode="group", title="Yearly Performance (%)",
+            height=280, margin=dict(l=8, r=8, t=38, b=18),
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(orientation="h", y=1.18)
+        )
         st.plotly_chart(fig_y, use_container_width=True)
 
         fig_fy = go.Figure()
-        fig_fy.add_trace(go.Bar(name="Income", x=MONTH_ABBR, y=inc_l, marker_color="#2ecc71", customdata=MONTH_NAMES, hovertemplate="%{customdata}: %{y:,.0f} ₫<extra></extra>"))
-        fig_fy.add_trace(go.Bar(name="Expense", x=MONTH_ABBR, y=exp_l, marker_color="#ff4b4b", customdata=MONTH_NAMES, hovertemplate="%{customdata}: %{y:,.0f} ₫<extra></extra>"))
-        fig_fy.update_layout(template="plotly_dark", barmode="group", title="Yearly Income vs Expenses", height=250, margin=dict(l=8, r=8, t=38, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", legend=dict(orientation="h", y=1.18))
+        fig_fy.add_trace(go.Bar(
+            name="Income", x=MONTH_ABBR, y=inc_l, marker_color="#2ecc71",
+            customdata=MONTH_NAMES, hovertemplate="%{customdata}: %{y:,.0f} ₫<extra></extra>"
+        ))
+        fig_fy.add_trace(go.Bar(
+            name="Expense", x=MONTH_ABBR, y=exp_l, marker_color="#ff4b4b",
+            customdata=MONTH_NAMES, hovertemplate="%{customdata}: %{y:,.0f} ₫<extra></extra>"
+        ))
+        fig_fy.update_layout(
+            template="plotly_dark", barmode="group", title="Yearly Income vs Expenses",
+            height=250, margin=dict(l=8, r=8, t=38, b=18),
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(orientation="h", y=1.18)
+        )
         st.plotly_chart(fig_fy, use_container_width=True)
 
         for mn in MONTH_NAMES:
@@ -1322,9 +1549,11 @@ elif st.session_state.view == "month":
 
     with st.expander("⚙️ Adjust Budget & Daily Limit (Auto-Save)", expanded=False):
         def _upd_fb():
-            data["fixed_budget"] = st.session_state._fb_in; auto_save()
+            data["fixed_budget"] = st.session_state._fb_in
+            auto_save()
         def _upd_dl():
-            data["daily_expense_limit"] = st.session_state._dl_in; auto_save()
+            data["daily_expense_limit"] = st.session_state._dl_in
+            auto_save()
         c1, c2 = st.columns(2)
         c1.number_input("Fix Budget (VND)", min_value=0, step=500000, value=fixed_b, key="_fb_in", on_change=_upd_fb)
         c2.number_input("Daily Limit (VND)", min_value=0, step=10000, value=daily_l, key="_dl_in", on_change=_upd_dl)
@@ -1335,24 +1564,48 @@ elif st.session_state.view == "month":
         _, d_exp, _ = calc_day_finance(d)
         over = max(0.0, d_exp - daily_l)
         if over > 0:
-            days_over += 1; total_over += over; exp_colors.append("#ff4b4b")
+            days_over += 1
+            total_over += over
+            exp_colors.append("#ff4b4b")
         else:
             exp_colors.append("#2ecc71")
-        exp_dates.append(d["date"]); exp_vals.append(d_exp)
+        exp_dates.append(d["date"])
+        exp_vals.append(d_exp)
         exp_hovers.append(f"{d['day']} {d['date']}: {d_exp:,.0f} ₫ (Over: {over:,.0f} ₫)")
 
     if total_over > 0:
         st.error(f"🚨 Over limit: {days_over} day(s) | +{total_over:,.0f} ₫")
 
     fig_line = go.Figure()
-    fig_line.add_trace(go.Scatter(x=exp_dates, y=exp_vals, mode="lines+markers", line=dict(color="#38bdf8", width=2), marker=dict(color=exp_colors, size=9, line=dict(width=1, color="#0f172a")), hovertext=exp_hovers, hoverinfo="text", name="Expenses"))
-    fig_line.add_hline(y=daily_l, line_dash="dash", line_color="#facc15", annotation_text=f"Limit {daily_l:,.0f}", annotation_font_color="#facc15")
-    fig_line.update_layout(template="plotly_dark", title="Daily Expenses Trend (VND)", height=260, margin=dict(l=8, r=8, t=38, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    fig_line.add_trace(go.Scatter(
+        x=exp_dates, y=exp_vals, mode="lines+markers",
+        line=dict(color="#38bdf8", width=2),
+        marker=dict(color=exp_colors, size=9, line=dict(width=1, color="#0f172a")),
+        hovertext=exp_hovers, hoverinfo="text", name="Expenses"
+    ))
+    fig_line.add_hline(
+        y=daily_l, line_dash="dash", line_color="#facc15",
+        annotation_text=f"Limit {daily_l:,.0f}", annotation_font_color="#facc15"
+    )
+    fig_line.update_layout(
+        template="plotly_dark", title="Daily Expenses Trend (VND)",
+        height=260, margin=dict(l=8, r=8, t=38, b=18),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        yaxis=dict(gridcolor="#334155")
+    )
     st.plotly_chart(fig_line, use_container_width=True)
 
     cat_totals = calc_month_expense_by_category(data)
-    fig_cat = go.Figure(data=[go.Bar(x=list(cat_totals.keys()), y=list(cat_totals.values()), marker_color=["#38bdf8", "#a855f7", "#f59e0b", "#ef4444", "#22c55e", "#64748b"])])
-    fig_cat.update_layout(template="plotly_dark", title="Expenses by Category", height=240, margin=dict(l=8, r=8, t=38, b=18), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    fig_cat = go.Figure(data=[go.Bar(
+        x=list(cat_totals.keys()), y=list(cat_totals.values()),
+        marker_color=["#38bdf8", "#a855f7", "#f59e0b", "#ef4444", "#22c55e", "#64748b"]
+    )])
+    fig_cat.update_layout(
+        template="plotly_dark", title="Expenses by Category",
+        height=240, margin=dict(l=8, r=8, t=38, b=18),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        yaxis=dict(gridcolor="#334155")
+    )
     st.plotly_chart(fig_cat, use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
@@ -1377,24 +1630,37 @@ elif st.session_state.view == "month":
         else:
             phtml = '<span style="color:#7dd3fc;">🟢 Đúng nhịp</span>'
 
-        st.markdown(
-            f'<div class="compact-card">'
-            f'<div class="flex-between" style="font-size:0.9rem;"><b>{tr["name"]}</b><span>{cur_v:g}/{tgt_v:g} {unit} (<b>{pct}%</b>)</span></div>'
-            f'<div style="font-size:11px; margin-top:2px;">{phtml}</div>'
-            f'{render_card_line_html(pct, force_red=(pct < time_elapsed_pct and pct < 100))}</div>',
-            unsafe_allow_html=True
-        )
-        b1, b2, b3 = st.columns([2, 1, 1])
-        with b1:
-            st.markdown('<span class="tiny-btn-marker" style="display:none;"></span>', unsafe_allow_html=True)
-            if st.button(f"+{step_v:g} {unit}", key=f"ti_{idx}", use_container_width=True):
-                tr["current"] = round(cur_v + step_v, 2); auto_save(); st.rerun()
-        with b2:
-            if st.button("✏️", key=f"te_{idx}", use_container_width=True):
-                st.session_state.editing_tracker_idx = None if st.session_state.editing_tracker_idx == idx else idx; st.rerun()
-        with b3:
-            if st.button("🗑️", key=f"td_{idx}", use_container_width=True):
-                trackers.pop(idx); st.session_state.editing_tracker_idx = None; auto_save(); st.rerun()
+        info_col, btn_col = st.columns([3.2, 1.3], vertical_alignment="center")
+        with info_col:
+            st.markdown('<span class="output-row-marker" style="display:none;"></span>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="compact-card" style="margin-bottom:4px;">'
+                f'<div class="flex-between" style="font-size:0.88rem;">'
+                f'<b>{tr["name"]}</b><span>{cur_v:g}/{tgt_v:g} {unit} (<b>{pct}%</b>)</span></div>'
+                f'<div style="font-size:11px; margin-top:2px;">{phtml}</div>'
+                f'{render_card_line_html(pct, force_red=(pct < time_elapsed_pct and pct < 100))}</div>',
+                unsafe_allow_html=True
+            )
+        with btn_col:
+            b1, b2, b3 = st.columns([1.4, 0.7, 0.7])
+            with b1:
+                st.markdown('<span class="tiny-btn-marker" style="display:none;"></span>', unsafe_allow_html=True)
+                if st.button(f"+{step_v:g}", key=f"ti_{idx}"):
+                    tr["current"] = round(cur_v + step_v, 2)
+                    auto_save()
+                    st.rerun()
+            with b2:
+                if st.button("✏️", key=f"te_{idx}"):
+                    st.session_state.editing_tracker_idx = (
+                        None if st.session_state.editing_tracker_idx == idx else idx
+                    )
+                    st.rerun()
+            with b3:
+                if st.button("🗑️", key=f"td_{idx}"):
+                    trackers.pop(idx)
+                    st.session_state.editing_tracker_idx = None
+                    auto_save()
+                    st.rerun()
 
         if st.session_state.editing_tracker_idx == idx:
             def _save_tr(i=idx):
@@ -1420,8 +1686,15 @@ elif st.session_state.view == "month":
             tt = c2.number_input("Mục tiêu", min_value=1.0, value=100.0, step=1.0)
             ts = c3.number_input("Bước cộng", min_value=0.5, value=10.0, step=0.5)
             if st.form_submit_button("Add", type="primary") and tn.strip():
-                trackers.append({"name": tn.strip(), "unit": tu.strip() or "unit", "current": float(tc), "target": float(tt), "step": float(ts)})
-                auto_save(); st.rerun()
+                trackers.append({
+                    "name": tn.strip(),
+                    "unit": tu.strip() or "unit",
+                    "current": float(tc),
+                    "target": float(tt),
+                    "step": float(ts)
+                })
+                auto_save()
+                st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
@@ -1472,13 +1745,21 @@ elif st.session_state.view == "week":
             unsafe_allow_html=True
         )
         def _upd_ov(idx=i):
-            days[idx]["overview"] = st.session_state[f"_wk_ov_{w_name}_{idx}"]; auto_save()
-        st.text_input("Overview", value=d.get("overview", ""), key=f"_wk_ov_{w_name}_{i}", label_visibility="collapsed", placeholder="Daily plan / overview...", on_change=_upd_ov)
+            days[idx]["overview"] = st.session_state[f"_wk_ov_{w_name}_{idx}"]
+            auto_save()
+        st.text_input(
+            "Overview", value=d.get("overview", ""), key=f"_wk_ov_{w_name}_{i}",
+            label_visibility="collapsed", placeholder="Daily plan / overview...", on_change=_upd_ov
+        )
 
         if show_week_comments:
             def _upd_wcmt(idx=i):
-                days[idx]["comment"] = st.session_state[f"_wk_cmt_{w_name}_{idx}"]; auto_save()
-            st.text_input("Comment", value=d.get("comment", ""), key=f"_wk_cmt_{w_name}_{i}", label_visibility="collapsed", placeholder="💬 Comment / note...", on_change=_upd_wcmt)
+                days[idx]["comment"] = st.session_state[f"_wk_cmt_{w_name}_{idx}"]
+                auto_save()
+            st.text_input(
+                "Comment", value=d.get("comment", ""), key=f"_wk_cmt_{w_name}_{i}",
+                label_visibility="collapsed", placeholder="💬 Comment / note...", on_change=_upd_wcmt
+            )
 
         if st.button(f"Open {d['day']} {d['date']}", key=f"wk_d_{i}", use_container_width=True):
             st.session_state.selected_day_idx = i
@@ -1490,13 +1771,20 @@ elif st.session_state.view == "week":
     with st.expander("📊 Weekly Time Distribution Chart", expanded=False):
         inc_slp = st.toggle("Include Sleep & Daily Life", value=False)
         wt, _ = calc_week_tag_stats(days, include_sleep=inc_slp)
-        fig_p = px.pie(pd.DataFrame([{"Category": k, "Hours": round(v, 2)} for k, v in wt.items()]), values="Hours", names="Category", hole=0.45)
-        fig_p.update_layout(template="plotly_dark", height=260, margin=dict(l=4, r=4, t=20, b=4), paper_bgcolor="rgba(0,0,0,0)")
+        fig_p = px.pie(
+            pd.DataFrame([{"Category": k, "Hours": round(v, 2)} for k, v in wt.items()]),
+            values="Hours", names="Category", hole=0.45
+        )
+        fig_p.update_layout(
+            template="plotly_dark", height=260,
+            margin=dict(l=4, r=4, t=20, b=4),
+            paper_bgcolor="rgba(0,0,0,0)"
+        )
         st.plotly_chart(fig_p, use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 4. DAY DETAILS (WITH OVERDUE TASK CATCH-UP)
+# 4. DAY DETAILS
 # ==========================================
 elif st.session_state.view == "day":
     w_name = st.session_state.selected_week
@@ -1507,7 +1795,7 @@ elif st.session_state.view == "day":
 
     st.button(f"⬅️ {w_name}", on_click=lambda: setattr(st.session_state, "view", "week"))
 
-    # OVERDUE TASK CATCH-UP (Strictly hidden when no overdue tasks exist!)
+    # OVERDUE TASK CATCH-UP (Strictly hidden when no overdue tasks exist)
     day_overdue = get_overdue_days_tasks(data, today_str)
     if day_overdue:
         st.markdown('<div class="panel-overdue">', unsafe_allow_html=True)
@@ -1542,8 +1830,13 @@ elif st.session_state.view == "day":
 
     cur_dt = day.get("day_type", "Work Day")
     def _upd_dt():
-        day["day_type"] = st.session_state[f"_dt_{day['date']}"]; auto_save()
-    st.selectbox("Day Type:", DAY_TYPE_OPTIONS, index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0, key=f"_dt_{day['date']}", on_change=_upd_dt)
+        day["day_type"] = st.session_state[f"_dt_{day['date']}"]
+        auto_save()
+    st.selectbox(
+        "Day Type:", DAY_TYPE_OPTIONS,
+        index=DAY_TYPE_OPTIONS.index(cur_dt) if cur_dt in DAY_TYPE_OPTIONS else 0,
+        key=f"_dt_{day['date']}", on_change=_upd_dt
+    )
 
     if ev["gate_locked"]:
         st.warning(f"🔒 Hour Gate: {ev['logged_work_hours']:.1f}h < {ev['target_hours']:.1f}h (capped 70%).")
@@ -1620,7 +1913,14 @@ elif st.session_state.view == "day":
             desc = str(r["description"]).strip() if pd.notna(r["description"]) else ""
             if amt == 0 and not desc:
                 continue
-            c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category": str(r["category"]) if str(r["category"]) in EXPENSE_CATEGORIES else "Other", "description": desc, "amount": amt})
+            tx_type = str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense"
+            tx_cat = str(r["category"]) if str(r["category"]) in EXPENSE_CATEGORIES else "Other"
+            c_tx.append({
+                "type": tx_type,
+                "category": tx_cat,
+                "description": desc,
+                "amount": amt
+            })
         if c_tx != day.get("transactions", []):
             day["transactions"] = c_tx
             auto_save()
@@ -1630,14 +1930,27 @@ elif st.session_state.view == "day":
     st.markdown('<div class="panel-title panel-title-amber">📊 PRODUCTIVE HOURS CHART</div>', unsafe_allow_html=True)
     dt_totals = calc_day_hours_by_tag(day)
     vals = [dt_totals[k] for k in PRODUCTIVE_TAGS]
-    fig_d = go.Figure(data=[go.Bar(x=PRODUCTIVE_TAGS, y=vals, text=[f"{v:.1f}h" for v in vals], textposition="outside")])
-    fig_d.update_layout(template="plotly_dark", height=250, margin=dict(l=8, r=8, t=20, b=16), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
+    fig_d = go.Figure(data=[go.Bar(
+        x=PRODUCTIVE_TAGS, y=vals,
+        text=[f"{v:.1f}h" for v in vals], textposition="outside"
+    )])
+    fig_d.update_layout(
+        template="plotly_dark", height=250,
+        margin=dict(l=8, r=8, t=20, b=16),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        yaxis=dict(gridcolor="#334155")
+    )
     st.plotly_chart(fig_d, use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title panel-title-red">⚠️ MANDATORY SELF REFLECTION</div>', unsafe_allow_html=True)
     def _upd_refl():
-        day["reflection"] = st.session_state[f"_rf_{day['date']}"]; auto_save()
-    st.text_area("Why did today succeed or fall short?", value=day.get("reflection", ""), key=f"_rf_{day['date']}", height=80, on_change=_upd_refl)
+        day["reflection"] = st.session_state[f"_rf_{day['date']}"]
+        auto_save()
+    st.text_area(
+        "Why did today succeed or fall short?",
+        value=day.get("reflection", ""), key=f"_rf_{day['date']}",
+        height=80, on_change=_upd_refl
+    )
     st.markdown('</div>', unsafe_allow_html=True)
