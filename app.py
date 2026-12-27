@@ -85,6 +85,14 @@ def parse_bedtime(bt_str):
     except Exception:
         return 23, 0
 
+def parse_ddmm_key(d_str):
+    """Returns (month, day) tuple for accurate date comparison."""
+    try:
+        d_num, m_num = map(int, str(d_str).split("/"))
+        return (m_num, d_num)
+    except Exception:
+        return (0, 0)
+
 def normalize_tag(tag):
     mapping = {
         "Skills & Knowledge": "Core Skills",
@@ -120,7 +128,7 @@ def apply_background(bg_base64=None, bg_url=None, opacity=0.84):
         st.markdown(f"<style>.stApp {{ {bg_css} background-size: cover; background-position: center; background-attachment: fixed; }}</style>", unsafe_allow_html=True)
 
 # ==========================================
-# ENHANCED GRAPHIC CSS (ELEVATED PANELS + CLAMP TYPOGRAPHY)
+# ENHANCED GRAPHIC CSS (ELEVATED PANELS + PULSING CTA)
 # ==========================================
 st.markdown("""
 <style>
@@ -167,6 +175,47 @@ st.markdown("""
         margin-bottom: 24px;
         box-shadow: 0 8px 28px rgba(14, 165, 233, 0.12);
     }
+    .panel-overdue {
+        background: linear-gradient(135deg, rgba(127, 29, 29, 0.38) 0%, #141720 100%);
+        border: 1.5px solid rgba(239, 68, 68, 0.65);
+        border-radius: 16px;
+        padding: 18px 20px;
+        margin-bottom: 22px;
+        box-shadow: 0 8px 24px rgba(239, 68, 68, 0.16);
+    }
+
+    /* Pulsing Glow Animation for Primary Hero CTAs (GO TO TODAY & OPEN DECEMBER) */
+    @keyframes pulse-glow {
+        0% {
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 0 0 0 rgba(255, 75, 75, 0.55);
+        }
+        70% {
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 0 0 14px rgba(255, 75, 75, 0);
+        }
+        100% {
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 0 0 0 rgba(255, 75, 75, 0);
+        }
+    }
+
+    /* Scoped strictly to containers immediately holding .hero-cta-marker */
+    div.element-container:has(.hero-cta-marker) + div.element-container .stButton > button {
+        background: linear-gradient(135deg, #ff4b4b 0%, #ff7b00 100%) !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.28) !important;
+        font-size: clamp(1.05rem, 1.8vw, 1.25rem) !important;
+        font-weight: 800 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.08em !important;
+        padding: 14px 22px !important;
+        min-height: 50px !important;
+        border-radius: 12px !important;
+        animation: pulse-glow 2s infinite !important;
+        transition: transform 0.2s ease, filter 0.2s ease !important;
+    }
+    div.element-container:has(.hero-cta-marker) + div.element-container .stButton > button:hover {
+        filter: brightness(1.12) !important;
+        transform: translateY(-2px) !important;
+    }
 
     /* Fluid Responsive Typography via clamp() */
     .page-title {
@@ -202,7 +251,6 @@ st.markdown("""
         margin-top: 4px;
     }
 
-    /* Goal Banner inside Panel 1 */
     .goal-sticky {
         font-size: clamp(1.0rem, 1.5vw, 1.28rem);
         font-weight: 800;
@@ -245,7 +293,6 @@ st.markdown("""
     }
     .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; font-weight: 600; }
 
-    /* Compact Cards inside Panels */
     .compact-card {
         background: rgba(10, 11, 16, 0.55);
         border: 1px solid rgba(255, 255, 255, 0.09);
@@ -255,7 +302,6 @@ st.markdown("""
     .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .flex-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 
-    /* Badges & Pills */
     .status-badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
     .verdict-S { background: #14532d; color: #4ade80; border: 1px solid #22c55e; }
     .verdict-A { background: #1e3a8a; color: #60a5fa; border: 1px solid #3b82f6; }
@@ -265,6 +311,12 @@ st.markdown("""
     .type-work { background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid #38bdf8; }
     .type-flex { background: rgba(234,179,8,0.18); color: #fde047; border: 1px solid #eab308; }
     .type-off { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid #64748b; }
+
+    .overdue-pill {
+        display: inline-block; padding: 4px 10px; border-radius: 999px;
+        font-size: 12px; font-weight: 700; margin-bottom: 10px;
+        background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid #ef4444;
+    }
 
     .out-pill {
         display: inline-block; padding: 3px 9px; border-radius: 999px;
@@ -309,7 +361,7 @@ st.markdown("""
             padding-right: 0.65rem !important;
             padding-top: 0.85rem !important;
         }
-        .panel, .panel-alt, .panel-month, .panel-accent {
+        .panel, .panel-alt, .panel-month, .panel-accent, .panel-overdue {
             padding: 14px 14px !important;
             margin-bottom: 16px !important;
             border-radius: 13px !important;
@@ -379,6 +431,11 @@ def get_day_type_badge(dt):
     elif dt == "Flexible Day":
         return '<span class="status-badge type-flex">Flex</span>'
     return '<span class="status-badge type-work">Work</span>'
+
+def hero_cta_button(label, key=None, use_container_width=True):
+    """Renders a pulsing gradient inner-shadow CTA button without affecting other buttons."""
+    st.markdown('<span class="hero-cta-marker" style="display:none;"></span>', unsafe_allow_html=True)
+    return st.button(label, key=key, use_container_width=use_container_width)
 
 # ==========================================
 # CORE CALCULATIONS
@@ -485,34 +542,41 @@ def find_today_entry(data, today_str):
             return w_name, idx, d
     return all_days[-1] if all_days else (None, 0, None)
 
+def get_overdue_days_tasks(data, ref_date_str):
+    """Returns list of (day_dict, [(task_idx, task_dict), ...]) for days strictly BEFORE ref_date_str with done == False."""
+    ref_key = parse_ddmm_key(ref_date_str)
+    overdue = []
+    for _, _, d in get_all_days_sorted(data):
+        if d.get("day_type") == "Day Off":
+            continue
+        if parse_ddmm_key(d.get("date", "")) < ref_key:
+            undone = [
+                (t_idx, it) for t_idx, it in enumerate(d.get("task_items", []))
+                if not it.get("done", False)
+            ]
+            if undone:
+                overdue.append((d, undone))
+    return overdue
+
 def get_or_create_day_entry(data, target_dt: date):
-    """Finds an existing day by DD/MM or creates it inside an appropriate week bucket."""
     d_str = target_dt.strftime("%d/%m")
     for w_name, days in data["weeks"].items():
         for d in days:
             if d["date"] == d_str:
                 return d
-    # Create a week key aligned to Mon-Sun
     monday = target_dt - timedelta(days=target_dt.weekday())
     sunday = monday + timedelta(days=6)
     w_key = f"Week ({monday.strftime('%b %d')} - {sunday.strftime('%b %d, %Y')})"
     data["weeks"].setdefault(w_key, [])
     new_day = {
-        "date": d_str,
-        "day": WEEKDAY_MAP[target_dt.weekday()],
-        "day_type": "Work Day",
-        "overview": "",
-        "comment": "",
-        "reflection": "",
-        "transactions": [],
-        "task_items": []
+        "date": d_str, "day": WEEKDAY_MAP[target_dt.weekday()], "day_type": "Work Day",
+        "overview": "", "comment": "", "reflection": "", "transactions": [], "task_items": []
     }
     data["weeks"][w_key].append(new_day)
-    data["weeks"][w_key].sort(key=lambda x: (int(x["date"].split("/")[1]), int(x["date"].split("/")[0])))
+    data["weeks"][w_key].sort(key=lambda x: parse_ddmm_key(x["date"]))
     return new_day
 
 def render_clone_schedule_expander(data, default_source_date_str=None, key_prefix="clone"):
-    """Reusable expander for Clone & Recurring Schedule in both Week View and Day Details."""
     all_days = get_all_days_sorted(data)
     if not all_days:
         return
@@ -526,10 +590,8 @@ def render_clone_schedule_expander(data, default_source_date_str=None, key_prefi
 
     with st.expander("🔁 Lặp lại / Nhân bản lịch ngày (Clone & Recurring Schedule)", expanded=False):
         sel_src_label = st.selectbox("Ngày nguồn (Source Date):", src_options, index=default_idx, key=f"{key_prefix}_src")
-        src_idx = src_options.index(sel_src_label)
-        src_day = all_days[src_idx][2]
+        src_day = all_days[src_options.index(sel_src_label)][2]
 
-        st.caption("Chọn nội dung muốn sao chép:")
         c1, c2, c3 = st.columns(3)
         copy_tasks = c1.checkbox("Tasks Checklist", value=True, key=f"{key_prefix}_ct")
         reset_done = c1.checkbox("Reset Done = False", value=True, key=f"{key_prefix}_rd")
@@ -541,7 +603,6 @@ def render_clone_schedule_expander(data, default_source_date_str=None, key_prefi
             ["Sao chép sang 1 ngày cụ thể", "Lặp lại cho nhiều ngày (Batch Repeat)"],
             horizontal=True, key=f"{key_prefix}_mode"
         )
-
         overwrite_mode = st.selectbox(
             "Chế độ ghi đè:",
             ["Ghi đè toàn bộ", "Chỉ nối thêm task mới", "Chỉ điền vào ngày đang trống"],
@@ -551,17 +612,12 @@ def render_clone_schedule_expander(data, default_source_date_str=None, key_prefi
         nv = get_now_vn().date()
         target_dates = []
         if mode == "Sao chép sang 1 ngày cụ thể":
-            t_dt = st.date_input("Target Date:", value=nv + timedelta(days=1), key=f"{key_prefix}_td")
-            target_dates = [t_dt]
+            target_dates = [st.date_input("Target Date:", value=nv + timedelta(days=1), key=f"{key_prefix}_td")]
         else:
             d1, d2 = st.columns(2)
             from_dt = d1.date_input("From Date:", value=nv + timedelta(days=1), key=f"{key_prefix}_fd")
             to_dt = d2.date_input("To Date:", value=nv + timedelta(days=7), key=f"{key_prefix}_tod")
-            chosen_wds = st.multiselect(
-                "Chọn các thứ trong tuần:",
-                WEEKDAY_MAP, default=["Mon", "Tue", "Wed", "Thu", "Fri"],
-                key=f"{key_prefix}_wds"
-            )
+            chosen_wds = st.multiselect("Chọn các thứ trong tuần:", WEEKDAY_MAP, default=["Mon", "Tue", "Wed", "Thu", "Fri"], key=f"{key_prefix}_wds")
             if from_dt <= to_dt and chosen_wds:
                 cur = from_dt
                 while cur <= to_dt:
@@ -579,10 +635,8 @@ def render_clone_schedule_expander(data, default_source_date_str=None, key_prefi
                     tgt = get_or_create_day_entry(data, t_dt)
                     if tgt is src_day:
                         continue
-                    is_empty = len(tgt.get("task_items", [])) == 0
-                    if overwrite_mode == "Chỉ điền vào ngày đang trống" and not is_empty:
+                    if overwrite_mode == "Chỉ điền vào ngày đang trống" and len(tgt.get("task_items", [])) > 0:
                         continue
-
                     if copy_dtype:
                         tgt["day_type"] = src_day.get("day_type", "Work Day")
                     if copy_notes:
@@ -605,7 +659,6 @@ def render_clone_schedule_expander(data, default_source_date_str=None, key_prefi
                         else:
                             tgt["task_items"] = cloned_tasks
                     updated_count += 1
-
                 auto_save()
                 st.success(f"✅ Đã lặp lại lịch cho {updated_count} ngày!")
                 st.rerun()
@@ -738,7 +791,7 @@ def send_push_alert(data, message):
     return sent
 
 # ==========================================
-# HTML/JS WIDGETS
+# HTML/JS WIDGETS & ENHANCED HEATMAP TOOLTIP
 # ==========================================
 def render_live_urgency_clock(work_left_hours, ev_pct, selected_date_str, bedtime_str="23:00"):
     bed_h, bed_m = parse_bedtime(bedtime_str)
@@ -820,12 +873,35 @@ def render_live_urgency_clock(work_left_hours, ev_pct, selected_date_str, bedtim
     components.html(html_code, height=126)
 
 def render_heatmap(data):
+    """Enhanced Heatmap with detailed tooltip listing incomplete tasks."""
     all_days = get_all_days_sorted(data)
     if not all_days:
         return
     dates = [d["date"] for _, _, d in all_days]
-    scores = [(-1 if d.get("day_type") == "Day Off" else evaluate_day(d)["pct"]) for _, _, d in all_days]
-    texts = [f"{d['day']} {d['date']}: {'Off' if d.get('day_type')=='Day Off' else str(evaluate_day(d)['pct'])+'%'}" for _, _, d in all_days]
+    scores = []
+    texts = []
+    for _, _, d in all_days:
+        ev = evaluate_day(d)
+        if d.get("day_type") == "Day Off":
+            scores.append(-1)
+            texts.append(f"<b>{d['day']} {d['date']}</b> • Day Off")
+            continue
+        scores.append(ev["pct"])
+        if ev["total_tasks"] == 0:
+            texts.append(f"<b>{d['day']} {d['date']}</b><br>Chưa có kế hoạch")
+        elif ev["done_tasks"] >= ev["total_tasks"]:
+            texts.append(f"<b>{d['day']} {d['date']}</b> — {ev['done_tasks']}/{ev['total_tasks']} tasks ({ev['pct']}%)<br>✅ Hoàn thành 100%")
+        else:
+            undone = [it.get("name", "Task") for it in d.get("task_items", []) if not it.get("done", False)]
+            max_show = 5
+            lines = [f"<b>{d['day']} {d['date']}</b> — {ev['done_tasks']}/{ev['total_tasks']} tasks ({ev['pct']}%)"]
+            lines.append("<i>Chưa xong:</i>")
+            for u in undone[:max_show]:
+                lines.append(f"• {u}")
+            if len(undone) > max_show:
+                lines.append(f"...và {len(undone) - max_show} việc khác")
+            texts.append("<br>".join(lines))
+
     fig = go.Figure(data=go.Heatmap(
         z=[scores], x=dates, y=[""], text=[texts], hoverinfo="text",
         zmin=-1, zmax=100,
@@ -833,7 +909,7 @@ def render_heatmap(data):
         showscale=False, xgap=4, ygap=4
     ))
     fig.update_layout(
-        template="plotly_dark", height=96,
+        template="plotly_dark", height=98,
         margin=dict(l=4, r=4, t=8, b=22),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         yaxis=dict(visible=False), xaxis=dict(tickfont=dict(color="#cbd5e1", size=10))
@@ -1010,6 +1086,10 @@ tw, ti, td_today = find_today_entry(data, today_str)
 ev_today = evaluate_day(td_today) if td_today else {"work_left_hours": 0.0, "pct": 0}
 bedtime_val = data.get("bedtime", "23:00")
 
+# Check overdue tasks strictly BEFORE today (GMT+7)
+overdue_list = get_overdue_days_tasks(data, today_str)
+total_overdue_count = sum(len(u) for _, u in overdue_list)
+
 # ==========================================
 # SIDEBAR
 # ==========================================
@@ -1098,12 +1178,13 @@ if show_pressure and st.session_state.view in ("home", "month", "week"):
 st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 1. HOME VIEW (DISTINCT ELEVATED PANELS)
+# 1. HOME VIEW
 # ==========================================
 if st.session_state.view == "home":
-    # PANEL 2: HEATMAP + STREAKS + GO TO TODAY
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title panel-title-green">HEATMAP & STREAKS</div>', unsafe_allow_html=True)
+    if total_overdue_count > 0:
+        st.markdown(f'<div class="overdue-pill">⏳ {total_overdue_count} việc tồn từ các ngày trước</div>', unsafe_allow_html=True)
     render_heatmap(data)
     st.markdown(
         f'<div class="grid-3">'
@@ -1116,7 +1197,7 @@ if st.session_state.view == "home":
     if streak_info["current"] > 10 or streak_info["longest"] > 10:
         st.markdown('<div class="fire-banner">🔥🔥 YOU\'RE ON FIRE!! Streak > 10 days! 🔥🔥</div>', unsafe_allow_html=True)
     if td_today is not None:
-        if st.button(f"🚀 Go to Today ({td_today['day']} {td_today['date']} • {ev_today['pct']}%)", use_container_width=True, type="primary"):
+        if hero_cta_button(f"🚀 GO TO TODAY ({td_today['day']} {td_today['date']} • {ev_today['pct']}%)", key="cta_go_today"):
             st.session_state.selected_week = tw
             st.session_state.selected_day_idx = ti
             st.session_state.view = "day"
@@ -1144,7 +1225,7 @@ if st.session_state.view == "home":
     st.caption(f"⚠️ Pulled down by: `{dec_weak}` ({dec_p_pcts[dec_weak]}%)")
     st.markdown(render_output_pills_full_html(dec_info.get("trackers", [])), unsafe_allow_html=True)
     render_mini_expense_map(get_month_daily_expenses(data, "December"), daily_limit, "December")
-    if st.button("📅 Open December (Month View)", use_container_width=True, type="primary"):
+    if hero_cta_button("📅 OPEN DECEMBER", key="cta_open_dec"):
         st.session_state.view = "month"
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
@@ -1196,12 +1277,11 @@ if st.session_state.view == "home":
 # 2. MONTH VIEW
 # ==========================================
 elif st.session_state.view == "month":
-    if st.button("Open December Month", use_container_width=True, type="primary"):
+    if hero_cta_button("⬅️ OPEN HOME / DECEMBER", key="cta_back_home"):
         st.session_state.view = "home"
         st.rerun()
     st.markdown('<div class="page-title">📅 December 2026</div>', unsafe_allow_html=True)
 
-    # PANEL: WEEKLY & VERDICT
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title">📊 WEEKLY & VERDICT</div>', unsafe_allow_html=True)
     for w_name, days in data["weeks"].items():
@@ -1222,7 +1302,6 @@ elif st.session_state.view == "month":
             st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # PANEL: EXPENSES
     st.markdown('<div class="panel-alt">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title panel-title-amber">💰 EXPENSES</div>', unsafe_allow_html=True)
     all_days = get_all_days_sorted(data)
@@ -1277,7 +1356,6 @@ elif st.session_state.view == "month":
     st.plotly_chart(fig_cat, use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # PANEL: MONTHLY OUTPUT COMMITMENTS
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title panel-title-purple">🎯 OUTPUT COMMITMENTS</div>', unsafe_allow_html=True)
     days_in_month = calendar.monthrange(now_vn.year, now_vn.month)[1]
@@ -1347,7 +1425,7 @@ elif st.session_state.view == "month":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 3. WEEK VIEW (WITH CLONE & RECURRING + .ICS)
+# 3. WEEK VIEW
 # ==========================================
 elif st.session_state.view == "week":
     w_name = st.session_state.selected_week
@@ -1356,7 +1434,6 @@ elif st.session_state.view == "week":
 
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown(f'<div class="page-title">📆 {w_name}</div>', unsafe_allow_html=True)
-
     w_eff = calc_week_efficiency(days)
     prod_h = round(sum(calc_week_tag_stats(days, include_sleep=False)[0].values()), 1)
     st.markdown(
@@ -1367,17 +1444,13 @@ elif st.session_state.view == "week":
         f'</div>',
         unsafe_allow_html=True
     )
-
     st.download_button(
         "📅 Xuất lịch cả tuần (.ics — báo 8h sáng mỗi ngày)",
         data=generate_ics_for_days(days, year=now_vn.year).encode("utf-8"),
         file_name=f"weekly_schedule_{w_name[:6].replace(' ','_')}.ics",
-        mime="text/calendar",
-        use_container_width=True
+        mime="text/calendar", use_container_width=True
     )
     st.caption("Tải file xong, mở calendar.google.com → Cài đặt → Nhập & Xuất để đưa thẳng vào lịch chính của bạn.")
-
-    # Clone & Recurring Schedule expander in Week View
     render_clone_schedule_expander(data, default_source_date_str=today_str, key_prefix="week_clone")
     st.markdown('</div>', unsafe_allow_html=True)
 
@@ -1423,7 +1496,7 @@ elif st.session_state.view == "week":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# 4. DAY DETAILS (CLONE & RECURRING + FULL PANELS)
+# 4. DAY DETAILS (WITH OVERDUE TASK CATCH-UP)
 # ==========================================
 elif st.session_state.view == "day":
     w_name = st.session_state.selected_week
@@ -1434,8 +1507,34 @@ elif st.session_state.view == "day":
 
     st.button(f"⬅️ {w_name}", on_click=lambda: setattr(st.session_state, "view", "week"))
 
+    # OVERDUE TASK CATCH-UP (Strictly hidden when no overdue tasks exist!)
+    day_overdue = get_overdue_days_tasks(data, today_str)
+    if day_overdue:
+        st.markdown('<div class="panel-overdue">', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title panel-title-red">⏳ VIỆC TỒN CẦN GIẢI QUYẾT</div>', unsafe_allow_html=True)
+        for o_day, undone_items in day_overdue:
+            od_label = f"{o_day['day']} {o_day['date']}"
+            od_ev = evaluate_day(o_day)
+            hc1, hc2 = st.columns([3, 1.5])
+            hc1.markdown(f"**{od_label}** — `{od_ev['done_tasks']}/{od_ev['total_tasks']} tasks ({od_ev['pct']}%)`")
+            if hc2.button("✅ Đánh dấu xong tất cả", key=f"od_all_{o_day['date']}", use_container_width=True):
+                for _, task_obj in undone_items:
+                    task_obj["done"] = True
+                auto_save()
+                st.rerun()
+
+            for t_idx, task_obj in undone_items:
+                tc1, tc2 = st.columns([4, 1])
+                prio_short = str(task_obj.get("priority", "Optional")).replace(" Priority", "")
+                hrs = float(task_obj.get("hours", 0.0))
+                tc1.markdown(f"• **{task_obj.get('name', '')}** — `{prio_short}` • `{hrs:.2f}h`")
+                if tc2.button("✅ Đã xong", key=f"od_{o_day['date']}_{t_idx}", use_container_width=True):
+                    task_obj["done"] = True
+                    auto_save()
+                    st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+
     ev = evaluate_day(day)
-    # 1. Clock & Header Panel
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     render_live_urgency_clock(ev["work_left_hours"], ev["pct"], day["date"], bedtime_str=bedtime_val)
     st.markdown(f'<div class="page-title">📝 {day["day"]} {day["date"]}</div>', unsafe_allow_html=True)
@@ -1449,19 +1548,16 @@ elif st.session_state.view == "day":
     if ev["gate_locked"]:
         st.warning(f"🔒 Hour Gate: {ev['logged_work_hours']:.1f}h < {ev['target_hours']:.1f}h (capped 70%).")
 
-    # Clone & Recurring Schedule expander inside Day Details
     render_clone_schedule_expander(data, default_source_date_str=day["date"], key_prefix=f"day_clone_{day['date']}")
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # 2. Specific Task Checklist Panel
     st.markdown('<div class="panel-alt">', unsafe_allow_html=True)
     st.markdown('<div class="panel-title panel-title-green">✅ SPECIFIC TASK CHECKLIST</div>', unsafe_allow_html=True)
     st.download_button(
         f"📅 Xuất lịch {day['date']} (.ics — báo 8h sáng)",
         data=generate_ics_for_days([day], year=now_vn.year).encode("utf-8"),
         file_name=f"schedule_{day['date'].replace('/','-')}.ics",
-        mime="text/calendar",
-        use_container_width=True
+        mime="text/calendar", use_container_width=True
     )
     st.caption("Tải file xong, mở calendar.google.com → Cài đặt → Nhập & Xuất để đưa thẳng vào lịch chính của bạn.")
 
@@ -1496,7 +1592,6 @@ elif st.session_state.view == "day":
         st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # 3. Daily Income & Expenses Panel
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     with st.expander("💰 Daily Income & Expenses", expanded=False):
         d_inc, d_exp, d_net = calc_day_finance(day)
@@ -1525,26 +1620,4 @@ elif st.session_state.view == "day":
             desc = str(r["description"]).strip() if pd.notna(r["description"]) else ""
             if amt == 0 and not desc:
                 continue
-            c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category": str(r["category"]) if str(r["category"]) in EXPENSE_CATEGORIES else "Other", "description": desc, "amount": amt})
-        if c_tx != day.get("transactions", []):
-            day["transactions"] = c_tx
-            auto_save()
-    st.markdown('</div>', unsafe_allow_html=True)
-
-    # 4. Productive Hours Chart Panel
-    st.markdown('<div class="panel-alt">', unsafe_allow_html=True)
-    st.markdown('<div class="panel-title panel-title-amber">📊 PRODUCTIVE HOURS CHART</div>', unsafe_allow_html=True)
-    dt_totals = calc_day_hours_by_tag(day)
-    vals = [dt_totals[k] for k in PRODUCTIVE_TAGS]
-    fig_d = go.Figure(data=[go.Bar(x=PRODUCTIVE_TAGS, y=vals, text=[f"{v:.1f}h" for v in vals], textposition="outside")])
-    fig_d.update_layout(template="plotly_dark", height=250, margin=dict(l=8, r=8, t=20, b=16), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis=dict(gridcolor="#334155"))
-    st.plotly_chart(fig_d, use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
-
-    # 5. Mandatory Self-Reflection Panel (LAST)
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.markdown('<div class="panel-title panel-title-red">⚠️ MANDATORY SELF REFLECTION</div>', unsafe_allow_html=True)
-    def _upd_refl():
-        day["reflection"] = st.session_state[f"_rf_{day['date']}"]; auto_save()
-    st.text_area("Why did today succeed or fall short?", value=day.get("reflection", ""), key=f"_rf_{day['date']}", height=80, on_change=_upd_refl)
-    st.markdown('</div>', unsafe_allow_html=True)
+            c_tx.append({"type": str(r["type"]) if str(r["type"]) in ["Income", "Expense"] else "Expense", "category
